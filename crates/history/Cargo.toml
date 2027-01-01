@@ -15,4 +15,4 @@ uuid = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 parking_lot = { workspace = true }
-dirs = "6"
+dirs = "7"

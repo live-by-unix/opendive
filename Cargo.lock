@@ -1269,6 +1269,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "dirs"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d57d423b3c82e89b9a24ca3091fee61f456a26edbd28d26c65906f4bc1dcd8f"
+dependencies = [
+ "dirs-sys 0.5.0",
+]
+
+[[package]]
 name = "dirs-sys"
 version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4020,7 +4029,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "chrono",
- "dirs 6.0.0",
+ "dirs 7.0.0",
  "opendive-agent",
  "opendive-audio",
  "opendive-common",
@@ -4076,7 +4085,7 @@ name = "opendive-history"
 version = "0.1.0"
 dependencies = [
  "chrono",
- "dirs 6.0.0",
+ "dirs 7.0.0",
  "opendive-common",
  "parking_lot 0.12.5",
  "rusqlite",
@@ -4092,7 +4101,7 @@ name = "opendive-memory"
 version = "0.1.0"
 dependencies = [
  "chrono",
- "dirs 6.0.0",
+ "dirs 7.0.0",
  "opendive-common",
  "opendive-history",
  "parking_lot 0.12.5",
