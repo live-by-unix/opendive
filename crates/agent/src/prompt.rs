@@ -64,6 +64,8 @@ Rules:
 /// Parse a model response into a ModelTurn. Handles ```json fences and
 /// leading/trailing prose by extracting the first {...} JSON object.
 pub fn parse_turn(raw: &str) -> Result<ModelTurn, ParseError> {
+    // Thinking models (e.g. qwen3) may prepend <think>...</think> reasoning.
+    let raw = strip_thinking(raw);
     let trimmed = raw.trim();
 
     // Strip markdown fences.
@@ -84,6 +86,27 @@ pub fn parse_turn(raw: &str) -> Result<ModelTurn, ParseError> {
         }
     }
     Err(ParseError::InvalidJson)
+}
+
+/// Remove `<think>...</think>` blocks (closed or unterminated) that thinking
+/// models emit before the JSON payload.
+fn strip_thinking(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(start) = rest.find("<think>") {
+        out.push_str(&rest[..start]);
+        match rest[start + 7..].find("</think>") {
+            Some(end) => rest = &rest[start + 7 + end + 8..],
+            // Unterminated think block: keep the remainder — a JSON payload
+            // may still follow and object extraction can find it.
+            None => {
+                out.push_str(&rest[start + 7..]);
+                return out;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn extract_json_object(s: &str) -> Option<String> {
@@ -144,6 +167,19 @@ mod tests {
         let raw = "I will click the button now.\n{\"action\":{\"type\":\"observe\"}}\nDone.";
         let turn = parse_turn(raw).unwrap();
         assert!(matches!(turn.action, AgentAction::Observe));
+    }
+
+    #[test]
+    fn parse_thinking_model_output() {
+        let raw = "<think>let me look at the screen {maybe}</think>\n{\"action\":{\"type\":\"finish\",\"message\":\"done\"}}";
+        let turn = parse_turn(raw).unwrap();
+        assert!(matches!(turn.action, AgentAction::Finish { .. }));
+    }
+
+    #[test]
+    fn parse_unterminated_think() {
+        let raw = "<think>still reasoning";
+        assert!(parse_turn(raw).is_err());
     }
 
     #[test]

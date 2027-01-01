@@ -750,12 +750,19 @@ impl ProviderClient for OllamaClient {
                 msg
             })
             .collect();
-        let body = json!({
+        let mut options = json!({"temperature": req.temperature.unwrap_or(0.2)});
+        if let Some(max) = req.max_tokens {
+            options["num_predict"] = json!(max);
+        }
+        let mut body = json!({
             "model": req.model,
             "messages": messages,
             "stream": true,
-            "options": {"temperature": req.temperature.unwrap_or(0.2)},
+            "options": options,
         });
+        if req.json_mode {
+            body["format"] = json!("json");
+        }
 
         let stream = async_stream::stream! {
             let resp = match client.post(&url).json(&body).send().await {
