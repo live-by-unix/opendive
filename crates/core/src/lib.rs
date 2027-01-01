@@ -9,7 +9,6 @@ use opendive_common::{AppError, AppSettings, Result};
 use opendive_computer_control::ComputerController;
 use opendive_history::HistoryStore;
 use opendive_memory::MemoryStore;
-use opendive_overlay;
 use opendive_permissions::PermissionEngine;
 use opendive_platform::PlatformServices;
 use opendive_providers::ProviderManager;

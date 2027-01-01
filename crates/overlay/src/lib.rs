@@ -226,6 +226,7 @@ fn render_shapes(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_line(pixels: &mut [u32], w: u32, h: u32, x0: i32, y0: i32, x1: i32, y1: i32, color: u32) {
     let dx = (x1 - x0).abs();
     let dy = -(y1 - y0).abs();
@@ -262,7 +263,7 @@ fn draw_text(pixels: &mut [u32], w: u32, h: u32, x: i32, y: i32, text: &str, col
         for (row, bits) in glyph.iter().enumerate() {
             for col in 0..5 {
                 if bits & (1 << (4 - col)) != 0 {
-                    let px = cx + col as i32;
+                    let px = cx + col;
                     let py = y + row as i32;
                     if px >= 0 && py >= 0 && (px as u32) < w && (py as u32) < h {
                         let idx = (py as u32 * w + px as u32) as usize;
@@ -360,7 +361,7 @@ impl winit::application::ApplicationHandler for OverlayApp {
                 let raw = handle.as_raw();
                 if let raw_window_handle::RawWindowHandle::AppKit(appkit) = raw {
                     unsafe {
-                        overlay_macos::configure(appkit.ns_view.as_ptr() as *mut std::ffi::c_void);
+                        overlay_macos::configure(appkit.ns_view.as_ptr());
                     }
                 }
             }

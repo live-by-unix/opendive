@@ -93,11 +93,17 @@ pub struct ApprovalBroker {
     pending: Mutex<std::collections::HashMap<String, oneshot::Sender<bool>>>,
 }
 
-impl ApprovalBroker {
-    pub fn new() -> Self {
+impl Default for ApprovalBroker {
+    fn default() -> Self {
         Self {
             pending: Mutex::new(std::collections::HashMap::new()),
         }
+    }
+}
+
+impl ApprovalBroker {
+    pub fn new() -> Self {
+        Self::default()
     }
 
     /// Register a pending approval; returns receiver for the decision.
@@ -482,9 +488,10 @@ impl AgentRuntime {
                         actions: vec![],
                     });
                     messages.push(ChatMessage::assistant(raw.clone()));
-                    messages.push(ChatMessage::user(format!(
+                    messages.push(ChatMessage::user(
                         "[System] The user will answer your question in the next message. Wait for it."
-                    )));
+                            .to_string(),
+                    ));
                     // Actually ask via UI; for now push a placeholder and continue.
                     // Real impl: block on user response channel.
                     // We'll emit and continue; the user's reply becomes next instruction.
