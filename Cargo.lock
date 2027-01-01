@@ -3987,7 +3987,7 @@ name = "opendive-agent"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "futures-util",
  "opendive-common",
@@ -4016,7 +4016,7 @@ dependencies = [
 name = "opendive-audio"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "bytes",
  "cpal",
  "futures-util",
@@ -4035,7 +4035,7 @@ name = "opendive-common"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "reqwest",
  "rusqlite",
@@ -4203,7 +4203,7 @@ dependencies = [
  "anyhow",
  "async-stream",
  "async-trait",
- "base64 0.22.1",
+ "base64 0.23.1",
  "bytes",
  "chrono",
  "futures-util",
@@ -4236,7 +4236,7 @@ name = "opendive-ui"
 version = "0.1.0"
 dependencies = [
  "async-stream",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "futures-util",
  "iced",
@@ -4261,7 +4261,7 @@ dependencies = [
 name = "opendive-vision"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "image",
  "opendive-common",
  "parking_lot 0.12.5",
