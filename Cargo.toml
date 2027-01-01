@@ -49,7 +49,7 @@ global-hotkey = "0.7"
 tray-icon = "0.21"
 iced = { version = "0.13", features = ["image", "smol", "svg"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
-rand = "0.8"
+rand = "0.10"
 regex = "1"
 parking_lot = "0.12"
 bytes = "1"
