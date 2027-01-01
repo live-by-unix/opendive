@@ -4,7 +4,7 @@
 //!
 //! The overlay is rendered by OpenDive — it is never baked into screenshots.
 
-#![allow(deprecated, unexpected_cfgs)]  // cocoa FFI bindings are deprecated upstream; objc2 migration tracked
+#![allow(deprecated, unexpected_cfgs)] // cocoa FFI bindings are deprecated upstream; objc2 migration tracked
 use std::sync::Arc;
 
 use opendive_common::OverlayShape;

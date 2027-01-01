@@ -5,7 +5,7 @@
 //! window) via `tray-icon`, configurable global hotkeys via
 //! `global-hotkey`, and `LSUIElement` accessory activation policy.
 
-#![allow(deprecated, unexpected_cfgs)]  // cocoa FFI bindings are deprecated upstream; objc2 migration tracked
+#![allow(deprecated, unexpected_cfgs)] // cocoa FFI bindings are deprecated upstream; objc2 migration tracked
 use opendive_common::{AgentStatus, AppError, Result, ShortcutConfig};
 use parking_lot::RwLock;
 use tokio::sync::broadcast;

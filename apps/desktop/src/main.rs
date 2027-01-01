@@ -1,6 +1,5 @@
 //! OpenDive desktop application entry point.
 
-
 use opendive_core::AppCore;
 use opendive_platform::PlatformServices;
 use tracing_subscriber::EnvFilter;

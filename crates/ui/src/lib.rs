@@ -464,11 +464,9 @@ impl OpenDiveApp {
             );
         }
         col = col.push(
-            row![
-                button(text("Clear overlay").size(12))
-                    .on_press(Message::ClearOverlay)
-                    .padding([4, 12]),
-            ]
+            row![button(text("Clear overlay").size(12))
+                .on_press(Message::ClearOverlay)
+                .padding([4, 12]),]
             .spacing(8),
         );
         col.into()
