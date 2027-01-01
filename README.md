@@ -9,7 +9,7 @@ approve, or take over.
 [![License: BSD-3-Clause](https://img.shields.io/badge/License-BSD--3--Clause-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-stable-orange.svg)](https://www.rust-lang.org)
 
-🌐 **Website & interactive demo:** [opendive.live-by-unix.dev](https://opendive.live-by-unix.dev) *(or see `website/`)*
+🌐 **Website & interactive demo:** [opendive-cpz.pages.dev](https://opendive-cpz.pages.dev)
 
 ---
 
