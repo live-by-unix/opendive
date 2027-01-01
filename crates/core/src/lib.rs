@@ -34,6 +34,8 @@ pub struct AppCore {
     /// Handle to the app's tokio runtime, for spawning async work from
     /// non-tokio threads (e.g. iced's executor).
     pub tokio_handle: tokio::runtime::Handle,
+    /// Active microphone recorder while push-to-talk is engaged.
+    mic: parking_lot::Mutex<Option<opendive_audio::MicRecorder>>,
     settings_path: PathBuf,
 }
 
@@ -83,6 +85,15 @@ impl AppCore {
             settings.firecrawl.enabled,
         );
 
+        // Discover models from local providers in the background so the
+        // registry is populated before the user sends their first instruction.
+        {
+            let providers_bg = providers.clone();
+            tokio::spawn(async move {
+                let _ = providers_bg.discover_models().await;
+            });
+        }
+
         Ok(Arc::new(Self {
             settings: RwLock::new(settings),
             providers,
@@ -96,6 +107,7 @@ impl AppCore {
             platform,
             runtime,
             tokio_handle: tokio::runtime::Handle::current(),
+            mic: parking_lot::Mutex::new(None),
             settings_path,
         }))
     }
@@ -109,16 +121,25 @@ impl AppCore {
 
     fn load_settings() -> Result<AppSettings> {
         let path = Self::settings_path();
-        match std::fs::read_to_string(&path) {
+        let mut s = match std::fs::read_to_string(&path) {
             Ok(text) => match serde_json::from_str::<AppSettings>(&text) {
-                Ok(s) => Ok(s),
+                Ok(s) => s,
                 Err(e) => {
                     warn!("settings parse failed ({e}); using defaults");
-                    Ok(AppSettings::default())
+                    AppSettings::default()
                 }
             },
-            Err(_) => Ok(AppSettings::default()),
+            Err(_) => AppSettings::default(),
+        };
+        // OpenDive ships with local providers only: keep Ollama / LM Studio
+        // entries and ensure both presets exist.
+        s.providers.retain(|p| p.local);
+        for preset in opendive_common::ProviderConfig::presets() {
+            if !s.providers.iter().any(|p| p.id == preset.id) {
+                s.providers.push(preset);
+            }
         }
+        Ok(s)
     }
 
     /// Persist current settings (secrets are never in this struct).
@@ -209,6 +230,55 @@ impl AppCore {
     /// Store an API key in the OS credential store.
     pub fn set_provider_key(&self, provider_id: &str, key: &str) -> Result<()> {
         opendive_providers::secrets::store_key(provider_id, key)
+    }
+
+    // ---- Voice ----
+
+    /// Start push-to-talk capture. Returns Err if already recording.
+    pub fn voice_start(&self) -> Result<()> {
+        let mut mic = self.mic.lock();
+        if mic.is_some() {
+            return Err(AppError::Other("already recording".into()));
+        }
+        let device = self.settings.read().audio.microphone.clone();
+        let rec = opendive_audio::MicRecorder::new(device);
+        rec.start()?;
+        *mic = Some(rec);
+        Ok(())
+    }
+
+    /// Stop capture and return the recorded clip.
+    pub fn voice_stop(&self) -> Result<opendive_audio::AudioClip> {
+        let rec = self
+            .mic
+            .lock()
+            .take()
+            .ok_or_else(|| AppError::Other("not recording".into()))?;
+        rec.stop()
+    }
+
+    /// Whether a recording is in progress.
+    pub fn voice_recording(&self) -> bool {
+        self.mic.lock().is_some()
+    }
+
+    /// Transcribe an audio clip via the configured STT endpoint.
+    pub async fn voice_transcribe(&self, clip: &opendive_audio::AudioClip) -> Result<String> {
+        let audio = self.settings.read().audio.clone();
+        let base = audio.stt_url.clone().ok_or_else(|| {
+            AppError::InvalidInput("No STT endpoint configured (Settings → Voice → STT URL)".into())
+        })?;
+        let key = opendive_providers::secrets::get_key("stt");
+        let t = opendive_audio::Transcriber::new(base, key);
+        t.transcribe(clip).await
+    }
+
+    /// Speak text via TTS (OpenAI-compatible endpoint or OS speech fallback).
+    pub async fn speak(&self, text: &str) -> Result<()> {
+        let audio = self.settings.read().audio.clone();
+        let key = opendive_providers::secrets::get_key("tts");
+        let sp = opendive_audio::Speaker::new(audio.tts_url, key, audio.tts_voice.clone());
+        sp.speak(text).await
     }
 
     /// Check whether a provider has a stored key.

@@ -10,11 +10,11 @@ use serde::{Deserialize, Serialize};
 /// confident about.
 pub fn infer_capabilities(model_id: &str, provider_id: &str) -> ModelCapabilities {
     let id = model_id.to_lowercase();
-    let mut caps = ModelCapabilities::default();
-
-    // Streaming is universally supported by our clients.
-    caps.streaming = true;
-    caps.structured_output = true;
+    let mut caps = ModelCapabilities {
+        streaming: true,
+        structured_output: true,
+        ..Default::default()
+    };
 
     // Vision heuristics — model families known to accept images.
     let vision_markers = [

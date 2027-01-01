@@ -50,8 +50,6 @@ impl Frame {
     /// Convert pixel coordinates in the (possibly downscaled) frame back to
     /// logical screen coordinates for the control layer.
     pub fn to_screen_coords(&self, x: f32, y: f32) -> (f64, f64) {
-        let sx = x * (self.width as f32 / self.width as f32); // identity; kept for clarity
-        let _ = sx;
         // Frame is already scaled to max_width; recover original coords.
         // The agent works in *logical points*: screenshot pixels / scale.
         // We store the downscale factor implicitly via width/height.
@@ -67,8 +65,8 @@ pub fn detect_displays() -> Vec<DisplayInfo> {
             .enumerate()
             .map(|(i, s)| DisplayInfo {
                 index: i,
-                width: s.display_info.width as u32,
-                height: s.display_info.height as u32,
+                width: s.display_info.width,
+                height: s.display_info.height,
                 x: s.display_info.x,
                 y: s.display_info.y,
                 scale: s.display_info.scale_factor,

@@ -22,6 +22,12 @@ pub struct ProviderManager {
     pub registry: Arc<ModelRegistry>,
 }
 
+impl Default for ProviderManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ProviderManager {
     pub fn new() -> Self {
         Self {

@@ -1,17 +1,33 @@
 //! OpenDive desktop UI built with iced.
 //!
-//! Views: Conversation, Live Preview, Task History, Settings (providers,
-//! models, vision, audio, shortcuts, permissions, takeover).
+//! OpenAI-style layout: left sidebar navigation, centered conversation,
+//! rounded composer with Lucide SVG icons, live preview pane, settings.
 
 use std::sync::Arc;
 
 use base64::Engine;
-use iced::widget::{button, column, container, image, row, scrollable, text, text_input, Space};
+use iced::widget::{
+    button, column, container, image, row, scrollable, svg, text, text_input, Space,
+};
 use iced::{Alignment, Element, Fill, Length, Task, Theme};
 use opendive_agent::AgentEvent;
 use opendive_common::{AgentStatus, AppSettings, ChatMessage, MessageRole, TaskSummary};
 use opendive_core::AppCore;
 use opendive_platform::PlatformEvent;
+
+// ---- Palette (dark, minimal) ----
+const BG: iced::Color = iced::Color::from_rgb(0.055, 0.055, 0.065); // #0e0e10
+const SIDEBAR: iced::Color = iced::Color::from_rgb(0.075, 0.075, 0.085); // #131316
+const CARD: iced::Color = iced::Color::from_rgb(0.10, 0.10, 0.115); // #1a1a1d
+const INPUT_BG: iced::Color = iced::Color::from_rgb(0.13, 0.13, 0.145); // #212124
+const BORDER: iced::Color = iced::Color::from_rgb(0.17, 0.17, 0.19); // #2b2b31
+const HOVER: iced::Color = iced::Color::from_rgb(0.16, 0.16, 0.18);
+const TEXT: iced::Color = iced::Color::from_rgb(0.93, 0.93, 0.95);
+const DIM: iced::Color = iced::Color::from_rgb(0.55, 0.55, 0.60);
+const FAINT: iced::Color = iced::Color::from_rgb(0.38, 0.38, 0.43);
+const ACCENT: iced::Color = iced::Color::from_rgb(0.063, 0.639, 0.498); // #10a37f
+const DANGER: iced::Color = iced::Color::from_rgb(0.85, 0.25, 0.25);
+const WARN: iced::Color = iced::Color::from_rgb(0.95, 0.65, 0.15);
 
 /// Top-level tab.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,6 +35,18 @@ enum Tab {
     Chat,
     History,
     Settings,
+}
+
+/// Boolean settings toggles exposed in the UI.
+#[derive(Debug, Clone, Copy)]
+enum Toggle {
+    VoiceEnabled,
+    ContinuousListening,
+    SpeakResponses,
+    PrivacyPaused,
+    VisionPaused,
+    ChangeDetection,
+    FirecrawlEnabled,
 }
 
 /// UI messages.
@@ -41,17 +69,15 @@ enum Message {
     TakeoverCancel,
     // Navigation
     Navigate(Tab),
+    NewChat,
+    TogglePreviewPane,
     // History
     RefreshHistory,
     DeleteTask(String),
     ClearHistory,
     SelectTask(String),
     BackToChat,
-    // Settings
-    ProviderKeyInput {
-        provider_id: String,
-        key: String,
-    },
+    // Settings — providers
     ProviderToggle {
         provider_id: String,
         enabled: bool,
@@ -63,21 +89,43 @@ enum Message {
         msg: String,
     },
     DiscoverModels,
-    SetRole {
-        role: String,
-        value: String,
+    SaveProviderKey {
+        provider_id: String,
     },
+    ProviderKeyInput {
+        provider_id: String,
+        key: String,
+    },
+    // Settings — roles
     RoleInputChanged {
         role: String,
         value: String,
     },
+    SetRole {
+        role: String,
+        value: String,
+    },
+    PickModel {
+        role: String,
+        value: String,
+    },
+    // Settings — generic text fields applied live
+    SettingInput {
+        key: String,
+        value: String,
+    },
+    Toggle(Toggle),
+    // Firecrawl
     FirecrawlKeyInput(String),
+    SaveFirecrawlKey,
     // Voice
     ToggleVoice,
+    VoiceTranscript(Result<String, String>),
+    // Preview
+    RefreshPreview,
+    ClearOverlay,
     // Platform events
     PlatformEvent(PlatformEvent),
-    // Overlay
-    ClearOverlay,
     // Memory
     RefreshMemories,
     ApproveMemory(String),
@@ -100,21 +148,210 @@ pub struct OpenDiveApp {
     preview: Option<(image::Handle, u32, u32)>,
     history_tasks: Vec<TaskSummary>,
     selected_task_actions: Vec<opendive_common::HistoryEntry>,
-    settings_draft_keys: std::collections::HashMap<String, String>,
+    /// Draft text for provider API keys (never persisted to settings.json).
+    key_drafts: std::collections::HashMap<String, String>,
+    /// Draft text for free-form settings fields (synced from settings).
+    setting_drafts: std::collections::HashMap<String, String>,
+    /// Draft text for role assignments.
     role_inputs: std::collections::HashMap<String, String>,
     test_results: std::collections::HashMap<String, String>,
     memories: Vec<opendive_memory::MemoryEntry>,
     voice_listening: bool,
     thinking: String,
-    last_error: Option<String>,
     window_id: Option<iced::window::Id>,
     settings_cache: AppSettings,
 }
 
+// ---------- icons ----------
+
+fn icon_svg(name: &str) -> &'static str {
+    match name {
+        "sparkles" => include_str!("../../../assets/icons/lucide/sparkles.svg"),
+        "message-square" => include_str!("../../../assets/icons/lucide/message-square.svg"),
+        "history" => include_str!("../../../assets/icons/lucide/history.svg"),
+        "settings" => include_str!("../../../assets/icons/lucide/settings.svg"),
+        "mic" => include_str!("../../../assets/icons/lucide/mic.svg"),
+        "send" => include_str!("../../../assets/icons/lucide/send-horizontal.svg"),
+        "arrow-up" => include_str!("../../../assets/icons/lucide/arrow-up.svg"),
+        "square" => include_str!("../../../assets/icons/lucide/square.svg"),
+        "plus" => include_str!("../../../assets/icons/lucide/plus.svg"),
+        "trash" => include_str!("../../../assets/icons/lucide/trash-2.svg"),
+        "check" => include_str!("../../../assets/icons/lucide/check.svg"),
+        "x" => include_str!("../../../assets/icons/lucide/x.svg"),
+        "chevron-right" => include_str!("../../../assets/icons/lucide/chevron-right.svg"),
+        "panel-right" => include_str!("../../../assets/icons/lucide/panel-right.svg"),
+        "eye" => include_str!("../../../assets/icons/lucide/eye.svg"),
+        "cpu" => include_str!("../../../assets/icons/lucide/cpu.svg"),
+        "globe" => include_str!("../../../assets/icons/lucide/globe.svg"),
+        "shield" => include_str!("../../../assets/icons/lucide/shield.svg"),
+        "keyboard" => include_str!("../../../assets/icons/lucide/keyboard.svg"),
+        "image" => include_str!("../../../assets/icons/lucide/image.svg"),
+        "download" => include_str!("../../../assets/icons/lucide/download.svg"),
+        "zap" => include_str!("../../../assets/icons/lucide/zap.svg"),
+        "search" => include_str!("../../../assets/icons/lucide/search.svg"),
+        "circle-alert" => include_str!("../../../assets/icons/lucide/circle-alert.svg"),
+        "hand" => include_str!("../../../assets/icons/lucide/hand.svg"),
+        "circle-check" => include_str!("../../../assets/icons/lucide/circle-check.svg"),
+        "play" => include_str!("../../../assets/icons/lucide/play.svg"),
+        _ => include_str!("../../../assets/icons/lucide/circle-alert.svg"),
+    }
+}
+
+fn hex_color(c: iced::Color) -> String {
+    format!(
+        "#{:02x}{:02x}{:02x}",
+        (c.r * 255.0) as u8,
+        (c.g * 255.0) as u8,
+        (c.b * 255.0) as u8
+    )
+}
+
+/// Render a Lucide icon tinted to `color`.
+fn icon(name: &'static str, px: f32, color: iced::Color) -> Element<'static, Message> {
+    let tinted = icon_svg(name).replace("currentColor", &hex_color(color));
+    svg::Svg::new(svg::Handle::from_memory(tinted.into_bytes()))
+        .width(Length::Fixed(px))
+        .height(Length::Fixed(px))
+        .into()
+}
+
+// ---------- small building blocks ----------
+
+fn ghost_btn<'a, C>(content: C, on_press: Message, pad_x: f32, pad_y: f32) -> Element<'a, Message>
+where
+    C: Into<Element<'a, Message>>,
+{
+    button(content)
+        .on_press(on_press)
+        .padding([pad_y, pad_x])
+        .style(move |_, status| {
+            let bg = match status {
+                button::Status::Hovered | button::Status::Pressed => HOVER,
+                _ => iced::Color::TRANSPARENT,
+            };
+            button::Style {
+                background: Some(iced::Background::Color(bg)),
+                text_color: TEXT,
+                border: iced::Border {
+                    radius: 8.0.into(),
+                    ..Default::default()
+                },
+                shadow: iced::Shadow::default(),
+            }
+        })
+        .into()
+}
+
+fn primary_btn<'a, C>(content: C, on_press: Message) -> Element<'a, Message>
+where
+    C: Into<Element<'a, Message>>,
+{
+    button(content)
+        .on_press(on_press)
+        .padding([8.0, 16.0])
+        .style(move |_, status| {
+            let bg = match status {
+                button::Status::Hovered | button::Status::Pressed => {
+                    iced::Color::from_rgb(0.08, 0.70, 0.55)
+                }
+                _ => ACCENT,
+            };
+            button::Style {
+                background: Some(iced::Background::Color(bg)),
+                text_color: iced::Color::BLACK,
+                border: iced::Border {
+                    radius: 8.0.into(),
+                    ..Default::default()
+                },
+                shadow: iced::Shadow::default(),
+            }
+        })
+        .into()
+}
+
+fn danger_btn<'a, C>(content: C, on_press: Message) -> Element<'a, Message>
+where
+    C: Into<Element<'a, Message>>,
+{
+    button(content)
+        .on_press(on_press)
+        .padding([8.0, 16.0])
+        .style(move |_, status| {
+            let bg = match status {
+                button::Status::Hovered | button::Status::Pressed => {
+                    iced::Color::from_rgb(0.95, 0.35, 0.35)
+                }
+                _ => DANGER,
+            };
+            button::Style {
+                background: Some(iced::Background::Color(bg)),
+                text_color: iced::Color::WHITE,
+                border: iced::Border {
+                    radius: 8.0.into(),
+                    ..Default::default()
+                },
+                shadow: iced::Shadow::default(),
+            }
+        })
+        .into()
+}
+
+fn card_style() -> container::Style {
+    container::Style {
+        background: Some(iced::Background::Color(CARD)),
+        border: iced::Border {
+            width: 1.0,
+            color: BORDER,
+            radius: 12.0.into(),
+        },
+        ..Default::default()
+    }
+}
+
+fn input_style(_theme: &Theme, _status: text_input::Status) -> text_input::Style {
+    text_input::Style {
+        background: iced::Background::Color(INPUT_BG),
+        border: iced::Border {
+            color: BORDER,
+            width: 1.0,
+            radius: 10.0.into(),
+        },
+        icon: DIM,
+        placeholder: FAINT,
+        value: TEXT,
+        selection: ACCENT,
+    }
+}
+
+fn bare_input_style(_theme: &Theme, _status: text_input::Status) -> text_input::Style {
+    text_input::Style {
+        background: iced::Background::Color(iced::Color::TRANSPARENT),
+        border: iced::Border {
+            color: iced::Color::TRANSPARENT,
+            width: 0.0,
+            radius: 0.0.into(),
+        },
+        icon: DIM,
+        placeholder: FAINT,
+        value: TEXT,
+        selection: ACCENT,
+    }
+}
+
+fn section_title(t: &str) -> Element<'static, Message> {
+    text(t.to_string()).size(15).color(TEXT).into()
+}
+
+fn hint(t: impl Into<String>) -> Element<'static, Message> {
+    text(t.into()).size(12).color(DIM).into()
+}
+
 impl OpenDiveApp {
     pub fn new(core: Arc<AppCore>) -> Self {
-        Self {
-            core: core.clone(),
+        let settings_cache = core.settings.read().clone();
+        let mut app = Self {
+            settings_cache,
+            core,
             tab: Tab::Chat,
             input: String::new(),
             messages: Vec::new(),
@@ -125,15 +362,39 @@ impl OpenDiveApp {
             preview: None,
             history_tasks: Vec::new(),
             selected_task_actions: Vec::new(),
-            settings_draft_keys: Default::default(),
+            key_drafts: Default::default(),
+            setting_drafts: Default::default(),
             role_inputs: Default::default(),
             test_results: Default::default(),
             memories: Vec::new(),
             voice_listening: false,
             thinking: String::new(),
-            last_error: None,
             window_id: None,
-            settings_cache: core.settings.read().clone(),
+        };
+        app.sync_setting_drafts();
+        app
+    }
+
+    /// Copy current setting values into the editable draft map.
+    fn sync_setting_drafts(&mut self) {
+        let s = &self.settings_cache;
+        let pairs: [(&str, String); 10] = [
+            ("stt_url", s.audio.stt_url.clone().unwrap_or_default()),
+            ("tts_url", s.audio.tts_url.clone().unwrap_or_default()),
+            ("tts_voice", s.audio.tts_voice.clone().unwrap_or_default()),
+            ("microphone", s.audio.microphone.clone().unwrap_or_default()),
+            ("capture_hz", s.vision.capture_hz.to_string()),
+            ("image_quality", s.vision.image_quality.to_string()),
+            ("max_width", s.vision.max_width.to_string()),
+            ("max_actions", s.agent.max_actions.to_string()),
+            ("max_seconds", s.agent.max_seconds.to_string()),
+            (
+                "firecrawl_url",
+                s.firecrawl.base_url.clone().unwrap_or_default(),
+            ),
+        ];
+        for (k, v) in pairs {
+            self.setting_drafts.insert(k.to_string(), v);
         }
     }
 
@@ -162,8 +423,8 @@ impl OpenDiveApp {
                 success,
                 detail,
             } => {
-                let mark = if success { "✓" } else { "✗" };
-                self.push_message(MessageRole::Action, format!("{mark} {label} — {detail}"));
+                let mark = if success { "done" } else { "failed" };
+                self.push_message(MessageRole::Action, format!("{mark}: {label} — {detail}"));
             }
             AgentEvent::Thinking(t) => {
                 self.thinking.push_str(&t);
@@ -207,7 +468,6 @@ impl OpenDiveApp {
                 self.push_message(MessageRole::System, format!("Task {status}."));
                 self.current_task = None;
                 self.thinking.clear();
-                self.refresh_history();
             }
             AgentEvent::PreviewFrame { jpeg_b64, .. } => {
                 if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(&jpeg_b64) {
@@ -215,17 +475,12 @@ impl OpenDiveApp {
                 }
             }
             AgentEvent::Error(e) => {
-                self.last_error = Some(e.clone());
-                self.push_message(MessageRole::System, format!("⚠ {e}"));
+                self.push_message(MessageRole::System, format!("Error: {e}"));
             }
             AgentEvent::AskUser { question } => {
                 self.push_message(MessageRole::Assistant, question);
             }
         }
-    }
-
-    fn refresh_history(&self) {
-        // Called from update via core; store handles its own locking.
     }
 
     fn load_history(&mut self) {
@@ -247,105 +502,444 @@ impl OpenDiveApp {
         self.core.run_instruction(text);
     }
 
-    // ---- view helpers ----
+    /// Push-to-talk: first press starts recording, second press stops,
+    /// transcribes and sends the result as an instruction.
+    fn toggle_voice(&mut self) -> Task<Message> {
+        if self.voice_listening {
+            self.voice_listening = false;
+            let core = self.core.clone();
+            return Task::perform(
+                async move {
+                    match core.voice_stop() {
+                        Ok(clip) if !clip.samples.is_empty() => {
+                            match core.voice_transcribe(&clip).await {
+                                Ok(t) => Message::VoiceTranscript(Ok(t)),
+                                Err(e) => Message::VoiceTranscript(Err(e.to_string())),
+                            }
+                        }
+                        Ok(_) => Message::VoiceTranscript(Err("no audio captured".into())),
+                        Err(e) => Message::VoiceTranscript(Err(e.to_string())),
+                    }
+                },
+                |m| m,
+            );
+        }
+        match self.core.voice_start() {
+            Ok(()) => {
+                self.voice_listening = true;
+                self.push_message(
+                    MessageRole::System,
+                    "Listening… press the mic again to send.".into(),
+                );
+            }
+            Err(e) => {
+                self.push_message(MessageRole::System, format!("Voice unavailable: {e}"));
+            }
+        }
+        Task::none()
+    }
+
+    fn apply_setting(&mut self, key: &str, value: &str) {
+        let non_empty = |v: &str| {
+            let t = v.trim();
+            if t.is_empty() {
+                None
+            } else {
+                Some(t.to_string())
+            }
+        };
+        let key = key.to_string();
+        let value = value.to_string();
+        self.core.update_settings(move |s| match key.as_str() {
+            "stt_url" => s.audio.stt_url = non_empty(&value),
+            "tts_url" => s.audio.tts_url = non_empty(&value),
+            "tts_voice" => s.audio.tts_voice = non_empty(&value),
+            "microphone" => s.audio.microphone = non_empty(&value),
+            "capture_hz" => {
+                if let Ok(v) = value.parse::<f32>() {
+                    s.vision.capture_hz = v.clamp(0.1, 10.0);
+                }
+            }
+            "image_quality" => {
+                if let Ok(v) = value.parse::<u8>() {
+                    s.vision.image_quality = v.clamp(1, 100);
+                }
+            }
+            "max_width" => {
+                if let Ok(v) = value.parse::<u32>() {
+                    s.vision.max_width = v.clamp(320, 7680);
+                }
+            }
+            "max_actions" => {
+                if let Ok(v) = value.parse::<u32>() {
+                    s.agent.max_actions = v.clamp(1, 10_000);
+                }
+            }
+            "max_seconds" => {
+                if let Ok(v) = value.parse::<u64>() {
+                    s.agent.max_seconds = v.clamp(10, 86_400);
+                }
+            }
+            "firecrawl_url" => s.firecrawl.base_url = non_empty(&value),
+            _ => {}
+        });
+    }
 
     fn status_color(&self) -> iced::Color {
         match self.status {
-            AgentStatus::Idle => iced::Color::from_rgb(0.4, 0.4, 0.45),
-            AgentStatus::Running => iced::Color::from_rgb(0.2, 0.7, 0.4),
-            AgentStatus::WaitingApproval => iced::Color::from_rgb(0.9, 0.6, 0.1),
-            AgentStatus::UserInControl => iced::Color::from_rgb(0.3, 0.5, 0.9),
-            AgentStatus::ResumePending | AgentStatus::Paused => {
-                iced::Color::from_rgb(0.6, 0.5, 0.2)
-            }
-            AgentStatus::Error => iced::Color::from_rgb(0.9, 0.2, 0.2),
+            AgentStatus::Idle => DIM,
+            AgentStatus::Running => iced::Color::from_rgb(0.2, 0.8, 0.5),
+            AgentStatus::WaitingApproval => WARN,
+            AgentStatus::UserInControl => iced::Color::from_rgb(0.4, 0.6, 1.0),
+            AgentStatus::ResumePending | AgentStatus::Paused => WARN,
+            AgentStatus::Error => DANGER,
         }
     }
 
-    fn chat_view(&self) -> Element<'_, Message> {
-        let mut list = column![].spacing(8).width(Fill);
-        for msg in &self.messages {
-            let (align, bg) = match msg.role {
-                MessageRole::User => (Alignment::End, iced::Color::from_rgb(0.15, 0.3, 0.5)),
-                MessageRole::Assistant => {
-                    (Alignment::Start, iced::Color::from_rgb(0.18, 0.18, 0.22))
-                }
-                MessageRole::System | MessageRole::Action => {
-                    (Alignment::Start, iced::Color::from_rgb(0.12, 0.12, 0.14))
-                }
-            };
-            let bubble = container(
-                column![
-                    text(msg.role.label())
-                        .size(11)
-                        .color(iced::Color::from_rgb(0.6, 0.6, 0.65)),
-                    text(&msg.content).size(14),
-                ]
-                .spacing(2),
-            )
-            .padding(10)
-            .style(move |_: &iced::Theme| container::Style {
-                background: Some(iced::Background::Color(bg)),
+    // ================= views =================
+
+    fn status_dot(&self, size: f32) -> Element<'_, Message> {
+        let c = self.status_color();
+        container(Space::new(Length::Fixed(size), Length::Fixed(size)))
+            .style(move |_| container::Style {
+                background: Some(iced::Background::Color(c)),
                 border: iced::Border {
-                    radius: 8.0.into(),
+                    radius: (size / 2.0).into(),
                     ..Default::default()
                 },
                 ..Default::default()
             })
-            .width(Length::Fixed(520.0));
-            list = list.push(
+            .into()
+    }
+
+    fn sidebar_view(&self) -> Element<'_, Message> {
+        let nav_item = |tab: Tab, ic: &'static str, label: &'static str| -> Element<'_, Message> {
+            let active = self.tab == tab;
+            let fg = if active { TEXT } else { DIM };
+            let bg = if active {
+                HOVER
+            } else {
+                iced::Color::TRANSPARENT
+            };
+            button(
                 row![
-                    Space::new(Fill, Length::Shrink),
-                    bubble,
-                    Space::new(Fill, Length::Shrink)
+                    icon(ic, 16.0, fg),
+                    Space::new(Length::Fixed(10.0), Length::Shrink),
+                    text(label.to_string()).size(13).color(fg),
                 ]
-                .align_y(match align {
-                    Alignment::End => iced::Alignment::End,
-                    _ => iced::Alignment::Start,
-                }),
-            );
+                .align_y(Alignment::Center),
+            )
+            .on_press(Message::Navigate(tab))
+            .padding([8.0, 10.0])
+            .width(Fill)
+            .style(move |_, status| {
+                let bg = match status {
+                    button::Status::Hovered | button::Status::Pressed => HOVER,
+                    _ => bg,
+                };
+                button::Style {
+                    background: Some(iced::Background::Color(bg)),
+                    text_color: TEXT,
+                    border: iced::Border {
+                        radius: 8.0.into(),
+                        ..Default::default()
+                    },
+                    shadow: iced::Shadow::default(),
+                }
+            })
+            .into()
+        };
+
+        let side = column![
+            row![
+                icon("sparkles", 18.0, ACCENT),
+                Space::new(Length::Fixed(8.0), Length::Shrink),
+                text("OpenDive".to_string()).size(15).color(TEXT),
+            ]
+            .align_y(Alignment::Center)
+            .padding([4.0, 8.0]),
+            Space::new(Length::Shrink, Length::Fixed(10.0)),
+            button(
+                row![
+                    icon("plus", 15.0, DIM),
+                    Space::new(Length::Fixed(10.0), Length::Shrink),
+                    text("New chat".to_string()).size(13).color(TEXT),
+                ]
+                .align_y(Alignment::Center),
+            )
+            .on_press(Message::NewChat)
+            .padding([8.0, 10.0])
+            .width(Fill)
+            .style(move |_, status| {
+                let bg = match status {
+                    button::Status::Hovered | button::Status::Pressed => HOVER,
+                    _ => CARD,
+                };
+                button::Style {
+                    background: Some(iced::Background::Color(bg)),
+                    text_color: TEXT,
+                    border: iced::Border {
+                        radius: 8.0.into(),
+                        ..Default::default()
+                    },
+                    shadow: iced::Shadow::default(),
+                }
+            }),
+            Space::new(Length::Shrink, Length::Fixed(14.0)),
+            nav_item(Tab::Chat, "message-square", "Chat"),
+            nav_item(Tab::History, "history", "History"),
+            nav_item(Tab::Settings, "settings", "Settings"),
+            Space::new(Fill, Length::Shrink),
+            container(
+                column![
+                    row![
+                        self.status_dot(8.0),
+                        Space::new(Length::Fixed(8.0), Length::Shrink),
+                        text(self.status.label().to_string()).size(12).color(DIM),
+                    ]
+                    .align_y(Alignment::Center),
+                    Space::new(Length::Shrink, Length::Fixed(4.0)),
+                    text(self.agent_model_label()).size(11).color(FAINT),
+                ]
+                .spacing(0),
+            )
+            .padding([10.0, 12.0]),
+        ]
+        .spacing(2)
+        .width(Fill)
+        .height(Fill);
+
+        container(side)
+            .width(Length::Fixed(230.0))
+            .height(Fill)
+            .padding([14.0, 10.0])
+            .style(|_| container::Style {
+                background: Some(iced::Background::Color(SIDEBAR)),
+                ..Default::default()
+            })
+            .into()
+    }
+
+    fn agent_model_label(&self) -> String {
+        self.settings_cache
+            .roles
+            .agent
+            .clone()
+            .or_else(|| {
+                self.settings_cache
+                    .providers
+                    .iter()
+                    .find(|p| p.enabled)
+                    .map(|p| format!("{} (auto)", p.name))
+            })
+            .unwrap_or_else(|| "No model configured".into())
+    }
+
+    fn chat_view(&self) -> Element<'_, Message> {
+        let mut list = column![].spacing(14).width(Fill).padding([8.0, 4.0]);
+        for msg in &self.messages {
+            list = list.push(self.message_row(msg));
         }
         if !self.thinking.is_empty() && self.status == AgentStatus::Running {
             list = list.push(
-                text(format!(
-                    "… {}",
-                    &self.thinking[self.thinking.len().saturating_sub(120)..]
-                ))
-                .size(12)
-                .color(iced::Color::from_rgb(0.5, 0.5, 0.55)),
+                row![
+                    icon("sparkles", 14.0, DIM),
+                    Space::new(Length::Fixed(8.0), Length::Shrink),
+                    text(format!(
+                        "Thinking… {}",
+                        &self.thinking[self.thinking.len().saturating_sub(120)..]
+                    ))
+                    .size(12)
+                    .color(DIM),
+                ]
+                .align_y(Alignment::Center),
             );
         }
 
-        let input_row = row![
-            text_input("Ask OpenDive to do something…", &self.input)
-                .on_input(Message::InputChanged)
-                .on_submit(Message::SendInstruction)
-                .padding(10)
-                .size(14)
-                .width(Fill),
-            button(text(if self.voice_listening { "🎙" } else { "🎤" }).size(14))
-                .on_press(Message::ToggleVoice)
-                .padding([10, 12]),
-            button(text("Send").size(14))
-                .on_press(Message::SendInstruction)
-                .padding([10, 20]),
-            button(text("■").size(14))
+        let running = matches!(
+            self.status,
+            AgentStatus::Running | AgentStatus::WaitingApproval | AgentStatus::UserInControl
+        );
+        let action_btn = if running {
+            button(icon("square", 15.0, iced::Color::WHITE))
                 .on_press(Message::StopTask)
-                .padding([10, 14])
-                .style(button::danger),
-        ]
-        .spacing(8);
+                .padding(10.0)
+                .style(move |_, status| {
+                    let bg = match status {
+                        button::Status::Hovered | button::Status::Pressed => {
+                            iced::Color::from_rgb(0.95, 0.35, 0.35)
+                        }
+                        _ => DANGER,
+                    };
+                    button::Style {
+                        background: Some(iced::Background::Color(bg)),
+                        text_color: iced::Color::WHITE,
+                        border: iced::Border {
+                            radius: 999.0.into(),
+                            ..Default::default()
+                        },
+                        shadow: iced::Shadow::default(),
+                    }
+                })
+        } else {
+            button(icon("arrow-up", 17.0, iced::Color::BLACK))
+                .on_press(Message::SendInstruction)
+                .padding(9.0)
+                .style(move |_, status| {
+                    let bg = match status {
+                        button::Status::Hovered | button::Status::Pressed => {
+                            iced::Color::from_rgb(0.85, 0.85, 0.87)
+                        }
+                        _ => iced::Color::from_rgb(0.90, 0.90, 0.92),
+                    };
+                    button::Style {
+                        background: Some(iced::Background::Color(bg)),
+                        text_color: iced::Color::BLACK,
+                        border: iced::Border {
+                            radius: 999.0.into(),
+                            ..Default::default()
+                        },
+                        shadow: iced::Shadow::default(),
+                    }
+                })
+        };
+
+        let listening = self.voice_listening;
+        let mic_btn = button(icon(
+            "mic",
+            16.0,
+            if listening { iced::Color::WHITE } else { DIM },
+        ))
+        .on_press(Message::ToggleVoice)
+        .padding(10.0)
+        .style(move |_, status| {
+            let (bg, fg) = if listening {
+                (
+                    match status {
+                        button::Status::Hovered | button::Status::Pressed => {
+                            iced::Color::from_rgb(0.55, 0.15, 0.15)
+                        }
+                        _ => iced::Color::from_rgb(0.30, 0.08, 0.08),
+                    },
+                    iced::Color::WHITE,
+                )
+            } else {
+                (
+                    match status {
+                        button::Status::Hovered | button::Status::Pressed => HOVER,
+                        _ => iced::Color::TRANSPARENT,
+                    },
+                    DIM,
+                )
+            };
+            button::Style {
+                background: Some(iced::Background::Color(bg)),
+                text_color: fg,
+                border: iced::Border {
+                    radius: 999.0.into(),
+                    color: if listening {
+                        DANGER
+                    } else {
+                        iced::Color::TRANSPARENT
+                    },
+                    width: if listening { 1.0 } else { 0.0 },
+                },
+                shadow: iced::Shadow::default(),
+            }
+        });
+
+        let composer = container(
+            row![
+                text_input("Message OpenDive…", &self.input)
+                    .on_input(Message::InputChanged)
+                    .on_submit(Message::SendInstruction)
+                    .padding([12.0, 6.0])
+                    .size(14.0)
+                    .width(Fill)
+                    .style(bare_input_style),
+                mic_btn,
+                action_btn,
+            ]
+            .spacing(4)
+            .align_y(Alignment::Center),
+        )
+        .padding([6.0, 8.0])
+        .style(|_| container::Style {
+            background: Some(iced::Background::Color(INPUT_BG)),
+            border: iced::Border {
+                color: BORDER,
+                width: 1.0,
+                radius: 18.0.into(),
+            },
+            ..Default::default()
+        })
+        .width(Fill);
 
         column![
-            // approval banner
             self.approval_banner(),
-            // takeover banner
             self.takeover_banner(),
-            scrollable(list).height(Fill),
-            container(input_row).padding([8, 12]),
+            container(scrollable(list).height(Fill))
+                .padding([8.0, 16.0])
+                .width(Fill),
+            container(composer).padding(iced::Padding {
+                top: 8.0,
+                right: 16.0,
+                bottom: 14.0,
+                left: 16.0
+            }),
         ]
         .height(Fill)
         .into()
+    }
+
+    fn message_row(&self, msg: &ChatMessage) -> Element<'_, Message> {
+        match msg.role {
+            MessageRole::User => {
+                let bubble = container(text(msg.content.clone()).size(14.0).color(TEXT))
+                    .padding([10.0, 14.0])
+                    .style(|_| container::Style {
+                        background: Some(iced::Background::Color(iced::Color::from_rgb(
+                            0.16, 0.16, 0.19,
+                        ))),
+                        border: iced::Border {
+                            radius: 16.0.into(),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    })
+                    .width(Length::Fixed(560.0));
+                row![Space::new(Fill, Length::Shrink), bubble]
+                    .width(Fill)
+                    .into()
+            }
+            MessageRole::Assistant => column![
+                row![
+                    icon("sparkles", 14.0, DIM),
+                    Space::new(Length::Fixed(8.0), Length::Shrink),
+                    text("OpenDive".to_string()).size(12.0).color(DIM),
+                ]
+                .align_y(Alignment::Center),
+                text(msg.content.clone()).size(14.0).color(TEXT).width(Fill),
+            ]
+            .spacing(4)
+            .into(),
+            MessageRole::System | MessageRole::Action => {
+                let (ic, c) = if msg.content.starts_with("Error") {
+                    ("circle-alert", DANGER)
+                } else if msg.content.starts_with("failed") {
+                    ("circle-alert", WARN)
+                } else {
+                    ("circle-check", DIM)
+                };
+                row![
+                    icon(ic, 13.0, c),
+                    Space::new(Length::Fixed(8.0), Length::Shrink),
+                    text(msg.content.clone()).size(12.0).color(DIM),
+                ]
+                .align_y(Alignment::Center)
+                .into()
+            }
+        }
     }
 
     fn approval_banner(&self) -> Element<'_, Message> {
@@ -353,39 +947,44 @@ impl OpenDiveApp {
             let id = id.clone();
             container(
                 column![
-                    text("⚠ Approval required")
-                        .size(15)
-                        .color(iced::Color::WHITE),
-                    text(format!("Action: {label}")).size(13),
-                    text(format!("Reason: {reason}")).size(12),
-                    text(format!("Consequence: {consequence}")).size(12),
                     row![
-                        button(text("Approve").size(13))
-                            .on_press(Message::ApprovalRespond {
+                        icon("shield", 16.0, WARN),
+                        Space::new(Length::Fixed(8.0), Length::Shrink),
+                        text("Approval required".to_string()).size(14.0).color(TEXT),
+                    ]
+                    .align_y(Alignment::Center),
+                    hint(format!("Action: {label}")),
+                    hint(format!("Reason: {reason}")),
+                    hint(format!("Consequence: {consequence}")),
+                    row![
+                        primary_btn(
+                            text("Approve".to_string()).size(13.0),
+                            Message::ApprovalRespond {
                                 id: id.clone(),
-                                approved: true,
-                            })
-                            .padding([6, 16]),
-                        button(text("Reject").size(13))
-                            .on_press(Message::ApprovalRespond {
+                                approved: true
+                            },
+                        ),
+                        danger_btn(
+                            text("Reject".to_string()).size(13.0),
+                            Message::ApprovalRespond {
                                 id,
-                                approved: false,
-                            })
-                            .padding([6, 16])
-                            .style(button::danger),
+                                approved: false
+                            },
+                        ),
                     ]
                     .spacing(8),
                 ]
                 .spacing(6),
             )
-            .padding(12)
+            .padding(14.0)
             .style(|_| container::Style {
                 background: Some(iced::Background::Color(iced::Color::from_rgb(
-                    0.35, 0.25, 0.05,
+                    0.20, 0.14, 0.04,
                 ))),
                 border: iced::Border {
-                    radius: 8.0.into(),
-                    ..Default::default()
+                    color: WARN,
+                    width: 1.0,
+                    radius: 12.0.into(),
                 },
                 ..Default::default()
             })
@@ -400,38 +999,51 @@ impl OpenDiveApp {
         if let Some(reason) = &self.takeover_reason {
             container(
                 column![
-                    text("🙋 Takeover requested")
-                        .size(15)
-                        .color(iced::Color::WHITE),
-                    text(format!("Reason: {reason}")).size(12),
-                    text("OpenDive is paused. Complete the step, then Resume.").size(12),
                     row![
-                        button(text("I've taken over").size(13))
-                            .on_press(Message::TakeoverAccept)
-                            .padding([6, 14]),
-                        button(text("Resume agent").size(13))
-                            .on_press(Message::TakeoverFinished)
-                            .padding([6, 14]),
-                        button(text("Resume").size(13))
-                            .on_press(Message::TakeoverResume)
-                            .padding([6, 14]),
-                        button(text("Cancel").size(13))
-                            .on_press(Message::TakeoverCancel)
-                            .padding([6, 14])
-                            .style(button::danger),
+                        icon("hand", 16.0, iced::Color::from_rgb(0.4, 0.6, 1.0)),
+                        Space::new(Length::Fixed(8.0), Length::Shrink),
+                        text("Takeover requested".to_string())
+                            .size(14.0)
+                            .color(TEXT),
+                    ]
+                    .align_y(Alignment::Center),
+                    hint(format!("Reason: {reason}")),
+                    hint("OpenDive is paused. Complete the step, then Resume."),
+                    row![
+                        primary_btn(
+                            text("I've taken over".to_string()).size(13.0),
+                            Message::TakeoverAccept,
+                        ),
+                        ghost_btn(
+                            text("Resume agent".to_string()).size(13.0),
+                            Message::TakeoverFinished,
+                            14.0,
+                            8.0,
+                        ),
+                        ghost_btn(
+                            text("Resume".to_string()).size(13.0),
+                            Message::TakeoverResume,
+                            14.0,
+                            8.0,
+                        ),
+                        danger_btn(
+                            text("Cancel".to_string()).size(13.0),
+                            Message::TakeoverCancel
+                        ),
                     ]
                     .spacing(8),
                 ]
                 .spacing(6),
             )
-            .padding(12)
+            .padding(14.0)
             .style(|_| container::Style {
                 background: Some(iced::Background::Color(iced::Color::from_rgb(
-                    0.1, 0.2, 0.4,
+                    0.07, 0.12, 0.22,
                 ))),
                 border: iced::Border {
-                    radius: 8.0.into(),
-                    ..Default::default()
+                    color: iced::Color::from_rgb(0.3, 0.45, 0.8),
+                    width: 1.0,
+                    radius: 12.0.into(),
                 },
                 ..Default::default()
             })
@@ -443,15 +1055,44 @@ impl OpenDiveApp {
     }
 
     fn preview_view(&self) -> Element<'_, Message> {
-        let mut col = column![].spacing(8);
+        let mut col = column![row![
+            icon("eye", 14.0, DIM),
+            Space::new(Length::Fixed(8.0), Length::Shrink),
+            text("Live preview".to_string()).size(13.0).color(TEXT),
+            Space::new(Fill, Length::Shrink),
+            ghost_btn(
+                row![
+                    icon("image", 13.0, DIM),
+                    Space::new(Length::Fixed(6.0), Length::Shrink),
+                    text("Refresh".to_string()).size(12.0).color(DIM),
+                ]
+                .align_y(Alignment::Center),
+                Message::RefreshPreview,
+                8.0,
+                4.0,
+            ),
+            ghost_btn(
+                row![
+                    icon("x", 13.0, DIM),
+                    Space::new(Length::Fixed(6.0), Length::Shrink),
+                    text("Clear overlay".to_string()).size(12.0).color(DIM),
+                ]
+                .align_y(Alignment::Center),
+                Message::ClearOverlay,
+                8.0,
+                4.0,
+            ),
+        ]
+        .align_y(Alignment::Center),]
+        .spacing(10);
         if let Some((handle, _, _)) = &self.preview {
             col = col.push(
                 container(image::Image::new(handle.clone()).width(Fill)).style(|_| {
                     container::Style {
                         border: iced::Border {
                             width: 1.0,
-                            color: iced::Color::from_rgb(0.3, 0.3, 0.35),
-                            radius: 8.0.into(),
+                            color: BORDER,
+                            radius: 10.0.into(),
                         },
                         ..Default::default()
                     }
@@ -459,382 +1100,710 @@ impl OpenDiveApp {
             );
         } else {
             col = col.push(
-                container(text("No preview yet — start a task to see the live desktop.").size(13))
-                    .padding(20),
+                container(
+                    column![
+                        icon("image", 28.0, FAINT),
+                        Space::new(Length::Shrink, Length::Fixed(8.0)),
+                        text("No preview yet".to_string()).size(13.0).color(DIM),
+                        text("Start a task or press Refresh to capture the screen.".to_string())
+                            .size(11.0)
+                            .color(FAINT),
+                    ]
+                    .align_x(Alignment::Center),
+                )
+                .padding(30.0),
             );
         }
-        col = col.push(
-            row![button(text("Clear overlay").size(12))
-                .on_press(Message::ClearOverlay)
-                .padding([4, 12]),]
-            .spacing(8),
-        );
         col.into()
     }
 
+    fn header_view(&self) -> Element<'_, Message> {
+        let show_preview = self.settings_cache.ui.show_preview;
+        let running = matches!(
+            self.status,
+            AgentStatus::Running | AgentStatus::WaitingApproval | AgentStatus::UserInControl
+        );
+        row![
+            text(if running {
+                "Working…".to_string()
+            } else {
+                "Ready".to_string()
+            })
+            .size(13.0)
+            .color(if running { TEXT } else { DIM }),
+            Space::new(Fill, Length::Shrink),
+            ghost_btn(
+                icon("panel-right", 15.0, if show_preview { TEXT } else { FAINT }),
+                Message::TogglePreviewPane,
+                8.0,
+                6.0,
+            ),
+        ]
+        .align_y(Alignment::Center)
+        .padding([10.0, 16.0])
+        .into()
+    }
+
     fn history_view(&self) -> Element<'_, Message> {
-        let mut list = column![].spacing(6).width(Fill);
+        let mut list = column![].spacing(4).width(Fill);
+        if self.history_tasks.is_empty() {
+            list = list.push(
+                container(
+                    column![
+                        icon("history", 26.0, FAINT),
+                        Space::new(Length::Shrink, Length::Fixed(8.0)),
+                        text("No tasks yet".to_string()).size(14.0).color(DIM),
+                        text("Tasks you run will appear here.".to_string())
+                            .size(12.0)
+                            .color(FAINT),
+                    ]
+                    .align_x(Alignment::Center),
+                )
+                .padding(40.0),
+            );
+        }
         for t in &self.history_tasks {
             let id = t.id.clone();
-            list = list.push(
+            let item = container(
                 row![
                     column![
-                        text(&t.title).size(14),
+                        text(t.title.clone()).size(13.0).color(TEXT),
                         text(format!(
                             "{} • {} actions • {}",
                             t.status, t.action_count, t.created_at
                         ))
-                        .size(11)
-                        .color(iced::Color::from_rgb(0.55, 0.55, 0.6)),
+                        .size(11.0)
+                        .color(FAINT),
                     ]
                     .width(Fill),
-                    button(text("View").size(12))
-                        .on_press(Message::SelectTask(id.clone()))
-                        .padding([4, 10]),
-                    button(text("✕").size(12))
-                        .on_press(Message::DeleteTask(id))
-                        .padding([4, 8])
-                        .style(button::danger),
+                    ghost_btn(
+                        icon("chevron-right", 15.0, DIM),
+                        Message::SelectTask(id.clone()),
+                        8.0,
+                        6.0,
+                    ),
+                    ghost_btn(icon("trash", 14.0, DIM), Message::DeleteTask(id), 8.0, 6.0),
                 ]
-                .align_y(Alignment::Center),
-            );
+                .align_y(Alignment::Center)
+                .padding([8.0, 10.0]),
+            )
+            .style(|_| container::Style {
+                background: Some(iced::Background::Color(iced::Color::TRANSPARENT)),
+                border: iced::Border {
+                    radius: 8.0.into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
+            list = list.push(item);
         }
         column![
             row![
-                button(text("Refresh").size(13))
-                    .on_press(Message::RefreshHistory)
-                    .padding([6, 14]),
-                button(text("Clear all").size(13))
-                    .on_press(Message::ClearHistory)
-                    .padding([6, 14])
-                    .style(button::danger),
+                section_title("Task history"),
+                Space::new(Fill, Length::Shrink),
+                ghost_btn(
+                    row![
+                        icon("image", 13.0, DIM),
+                        Space::new(Length::Fixed(6.0), Length::Shrink),
+                        text("Refresh".to_string()).size(12.0).color(DIM),
+                    ]
+                    .align_y(Alignment::Center),
+                    Message::RefreshHistory,
+                    10.0,
+                    6.0,
+                ),
+                ghost_btn(
+                    row![
+                        icon("trash", 13.0, DANGER),
+                        Space::new(Length::Fixed(6.0), Length::Shrink),
+                        text("Clear all".to_string()).size(12.0).color(DANGER),
+                    ]
+                    .align_y(Alignment::Center),
+                    Message::ClearHistory,
+                    10.0,
+                    6.0,
+                ),
             ]
-            .spacing(8),
+            .align_y(Alignment::Center),
             scrollable(list).height(Fill),
         ]
+        .spacing(12)
         .height(Fill)
         .into()
     }
 
     fn task_detail_view(&self) -> Element<'_, Message> {
-        let mut list = column![].spacing(4);
+        let mut list = column![].spacing(6);
         for a in &self.selected_task_actions {
-            list =
-                list.push(text(format!("{}. {} → {}", a.seq, a.action_label, a.result)).size(12));
+            list = list.push(
+                row![
+                    text(format!("{}.", a.seq)).size(12.0).color(FAINT),
+                    text(format!("{} → {}", a.action_label, a.result))
+                        .size(12.0)
+                        .color(TEXT),
+                ]
+                .spacing(6),
+            );
         }
         column![
-            button(text("← Back").size(13))
-                .on_press(Message::BackToChat)
-                .padding([6, 14]),
+            ghost_btn(
+                row![
+                    icon("chevron-right", 14.0, DIM),
+                    Space::new(Length::Fixed(4.0), Length::Shrink),
+                    text("Back".to_string()).size(13.0).color(TEXT),
+                ]
+                .align_y(Alignment::Center),
+                Message::BackToChat,
+                10.0,
+                6.0,
+            ),
             scrollable(list).height(Fill),
         ]
+        .spacing(12)
         .height(Fill)
         .into()
     }
 
+    // ---------- settings ----------
+
     fn settings_view(&self) -> Element<'_, Message> {
-        let s = &self.settings_cache;
-        let mut page = column![].spacing(16).width(Fill);
+        let mut page = column![].spacing(18).width(Fill);
 
-        // Providers section
-        page = page.push(text("Providers").size(18));
-        for p in &s.providers {
-            let pid = p.id.clone();
-            let enabled = p.enabled;
-            let has_key = self.core.provider_has_key(&p.id);
-            let key_input = self
-                .settings_draft_keys
-                .get(&p.id)
-                .map(String::as_str)
-                .unwrap_or("");
-            let test_msg = self.test_results.get(&p.id).cloned();
-
-            let provider_card = column![
-                row![
-                    text(&p.name).size(15).width(Fill),
-                    text(if enabled { "enabled" } else { "disabled" })
-                        .size(11)
-                        .color(iced::Color::from_rgb(0.55, 0.55, 0.6)),
-                    button(text(if enabled { "Disable" } else { "Enable" }).size(12))
-                        .on_press(Message::ProviderToggle {
-                            provider_id: pid.clone(),
-                            enabled: !enabled
-                        })
-                        .padding([4, 12]),
-                ],
-                text(format!("{} • {}", p.kind_label(), p.base_url))
-                    .size(11)
-                    .color(iced::Color::from_rgb(0.5, 0.5, 0.55)),
-                row![
-                    {
-                        let pid_input = pid.clone();
-                        text_input("API key (stored in OS keychain)", key_input)
-                            .on_input(move |v| Message::ProviderKeyInput {
-                                provider_id: pid_input.clone(),
-                                key: v,
-                            })
-                            .secure(true)
-                            .size(12)
-                            .padding(6)
-                            .width(Fill)
-                    },
-                    button(text("Save key").size(12))
-                        .on_press(Message::ProviderKeyInput {
-                            provider_id: pid.clone(),
-                            key: key_input.to_string()
-                        })
-                        .padding([4, 12]),
-                    button(text("Test").size(12))
-                        .on_press(Message::TestProvider(pid.clone()))
-                        .padding([4, 12]),
-                ]
-                .spacing(8),
-                if has_key {
-                    let el: Element<'_, Message> = text("✓ key stored")
-                        .size(11)
-                        .color(iced::Color::from_rgb(0.3, 0.8, 0.4))
-                        .into();
-                    el
-                } else {
-                    Space::new(Length::Shrink, Length::Fixed(0.0)).into()
-                },
-                if let Some(m) = test_msg {
-                    let el: Element<'_, Message> = text(m).size(11).into();
-                    el
-                } else {
-                    Space::new(Length::Shrink, Length::Fixed(0.0)).into()
-                },
-            ]
-            .spacing(6);
-
-            page = page.push(
-                container(provider_card)
-                    .padding(12)
-                    .style(|_| container::Style {
-                        background: Some(iced::Background::Color(iced::Color::from_rgb(
-                            0.14, 0.14, 0.17,
-                        ))),
-                        border: iced::Border {
-                            radius: 8.0.into(),
-                            ..Default::default()
-                        },
-                        ..Default::default()
-                    }),
-            );
+        page = page.push(section_title("Providers"));
+        page = page.push(hint(
+            "Local inference servers. Ollama and LM Studio are enabled by default.",
+        ));
+        for p in &self.settings_cache.providers {
+            page = page.push(self.provider_card(p));
         }
+        page = page.push(row![ghost_btn(
+            row![
+                icon("search", 13.0, DIM),
+                Space::new(Length::Fixed(6.0), Length::Shrink),
+                text("Discover models".to_string()).size(12.0).color(TEXT),
+            ]
+            .align_y(Alignment::Center),
+            Message::DiscoverModels,
+            10.0,
+            7.0,
+        )]);
+
+        page = page.push(section_title("Models"));
+        page = page.push(self.roles_view());
+        page = page.push(self.models_view());
+
+        page = page.push(section_title("Voice"));
+        page = page.push(self.voice_settings_view());
+
+        page = page.push(section_title("Vision"));
+        page = page.push(self.vision_settings_view());
+
+        page = page.push(section_title("Privacy & limits"));
+        page = page.push(self.privacy_view());
+
+        page = page.push(section_title("Shortcuts"));
+        let sc = &self.settings_cache.shortcuts;
+        page = page.push(
+            container(
+                column![
+                    shortcut_row("Quick input", &sc.quick_input),
+                    shortcut_row("Voice toggle", &sc.voice_toggle),
+                    shortcut_row("Stop task", &sc.stop_task),
+                    shortcut_row("Open window", &sc.open_window),
+                ]
+                .spacing(6),
+            )
+            .padding(12.0)
+            .style(|_| card_style()),
+        );
+
+        page = page.push(section_title("Web research (Firecrawl)"));
+        page = page.push(self.firecrawl_view());
 
         page = page.push(
             row![
-                button(text("Discover models").size(13))
-                    .on_press(Message::DiscoverModels)
-                    .padding([8, 16]),
-                button(text("Reload providers").size(13))
-                    .on_press(Message::Tick)
-                    .padding([8, 16]),
+                container(section_title("Pending memories")).width(Fill),
+                ghost_btn(
+                    row![
+                        icon("search", 13.0, DIM),
+                        Space::new(Length::Fixed(6.0), Length::Shrink),
+                        text("Refresh".to_string()).size(12.0).color(DIM),
+                    ]
+                    .align_y(Alignment::Center),
+                    Message::RefreshMemories,
+                    8.0,
+                    5.0,
+                ),
             ]
-            .spacing(8),
+            .align_y(Alignment::Center),
         );
-
-        // Model roles
-        page = page.push(text("Model roles").size(18));
-        let models = self.core.providers.registry.all();
-        let model_choices: Vec<String> = models
-            .iter()
-            .map(|m| format!("{}:{}", m.provider_id, m.id))
-            .collect();
-        for role in ["agent", "vision", "voice", "fast"] {
-            let saved: &str = match role {
-                "agent" => s.roles.agent.as_deref().unwrap_or(""),
-                "vision" => s.roles.vision.as_deref().unwrap_or(""),
-                "voice" => s.roles.voice.as_deref().unwrap_or(""),
-                "fast" => s.roles.fast.as_deref().unwrap_or(""),
-                _ => "",
-            };
-            let role_owned = role.to_string();
-            let display_value: &str = self
-                .role_inputs
-                .get(&role_owned)
-                .map(String::as_str)
-                .unwrap_or(saved);
-            page = page.push(
-                row![
-                    text(format!("{role}:")).size(13).width(Length::Fixed(80.0)),
-                    {
-                        let ro = role_owned.clone();
-                        text_input("provider:model", display_value)
-                            .on_input(move |v| Message::RoleInputChanged {
-                                role: ro.clone(),
-                                value: v,
-                            })
-                            .size(12)
-                            .padding(6)
-                            .width(Fill)
-                    },
-                    button(text("Set").size(12))
-                        .on_press(Message::SetRole {
-                            role: role_owned.clone(),
-                            value: self
-                                .role_inputs
-                                .get(&role_owned)
-                                .cloned()
-                                .unwrap_or_else(|| saved.to_string()),
-                        })
-                        .padding([4, 12]),
-                ]
-                .spacing(8),
-            );
+        if self.memories.is_empty() {
+            page = page.push(hint("No memories awaiting approval."));
         }
-        let _ = model_choices;
-
-        // Vision settings
-        page = page.push(text("Vision").size(18));
-        page = page.push(
-            column![
-                row![
-                    text("Capture rate (Hz):").size(13).width(Fill),
-                    text(format!("{:.1}", s.vision.capture_hz)).size(13)
-                ],
-                // Use +/- via buttons for simplicity
-                row![
-                    button(text("−").size(14))
-                        .on_press(Message::Tick)
-                        .padding([2, 10]),
-                    button(text("+").size(14))
-                        .on_press(Message::Tick)
-                        .padding([2, 10]),
-                ]
-                .spacing(4),
-                row![
-                    text("Image quality:").size(13).width(Fill),
-                    text(s.vision.image_quality.to_string()).size(13),
-                ],
-            ]
-            .spacing(8),
-        );
-
-        // Audio
-        page = page.push(text("Voice").size(18));
-        page = page.push(
-            column![
-                row![
-                    text("Voice input enabled:").size(13).width(Fill),
-                    text(if s.audio.voice_enabled { "on" } else { "off" }).size(13),
-                ],
-                row![
-                    text("Continuous listening:").size(13).width(Fill),
-                    text(if s.audio.continuous_listening {
-                        "on"
-                    } else {
-                        "off"
-                    })
-                    .size(13),
-                ],
-            ]
-            .spacing(6),
-        );
-
-        // Shortcuts
-        page = page.push(text("Shortcuts").size(18));
-        page = page.push(
-            column![
-                text(format!("Quick input: {}", s.shortcuts.quick_input)).size(12),
-                text(format!("Voice toggle: {}", s.shortcuts.voice_toggle)).size(12),
-                text(format!("Stop task: {}", s.shortcuts.stop_task)).size(12),
-                text(format!("Open window: {}", s.shortcuts.open_window)).size(12),
-            ]
-            .spacing(4),
-        );
-
-        // Privacy
-        page = page.push(text("Privacy & safety").size(18));
-        page = page.push(
-            column![
-                row![
-                    text("Privacy pause (no capture/control):")
-                        .size(13)
-                        .width(Fill),
-                    text(if s.privacy_paused { "PAUSED" } else { "active" })
-                        .size(13)
-                        .color(if s.privacy_paused {
-                            iced::Color::from_rgb(0.9, 0.3, 0.3)
-                        } else {
-                            iced::Color::from_rgb(0.3, 0.8, 0.4)
-                        }),
-                ],
-                text("Max actions per task: ".to_string() + &s.agent.max_actions.to_string())
-                    .size(12),
-                text("Max task duration: ".to_string() + &s.agent.max_seconds.to_string() + "s")
-                    .size(12),
-            ]
-            .spacing(6),
-        );
-
-        // Firecrawl
-        page = page.push(text("Web research (Firecrawl)").size(18));
-        page = page.push(
-            column![
-                row![
-                    text("Enabled:").size(13).width(Fill),
-                    text(if s.firecrawl.enabled { "on" } else { "off" }).size(13),
-                ],
-                row![
-                    text_input(
-                        "Firecrawl API key",
-                        &self
-                            .settings_draft_keys
-                            .get("firecrawl")
-                            .cloned()
-                            .unwrap_or_default()
-                    )
-                    .on_input(Message::FirecrawlKeyInput)
-                    .secure(true)
-                    .size(12)
-                    .padding(6)
-                    .width(Fill),
-                    button(text("Save").size(12))
-                        .on_press(Message::Tick)
-                        .padding([4, 12]),
-                ]
-                .spacing(8),
-            ]
-            .spacing(6),
-        );
-
-        // Memories pending approval
-        page = page.push(
-            row![
-                text("Pending memories").size(18).width(Fill),
-                button(text("Refresh").size(12))
-                    .on_press(Message::RefreshMemories)
-                    .padding([4, 12]),
-            ]
-            .spacing(8)
-            .align_y(iced::Alignment::Center),
-        );
         for m in &self.memories {
             let mid = m.id.clone();
             page = page.push(
                 row![
                     column![
-                        text(&m.content).size(13).width(Fill),
+                        text(m.content.clone()).size(13.0).color(TEXT).width(Fill),
                         text(format!("category: {}", m.category))
-                            .size(11)
-                            .color(iced::Color::from_rgb(0.55, 0.55, 0.6)),
+                            .size(11.0)
+                            .color(FAINT),
                     ]
                     .width(Fill),
-                    button(text("Approve").size(12))
-                        .on_press(Message::ApproveMemory(mid.clone()))
-                        .padding([4, 12]),
-                    button(text("Reject").size(12))
-                        .on_press(Message::RejectMemory(mid))
-                        .padding([4, 12])
-                        .style(button::danger),
+                    primary_btn(
+                        text("Approve".to_string()).size(12.0),
+                        Message::ApproveMemory(mid.clone())
+                    ),
+                    danger_btn(
+                        text("Reject".to_string()).size(12.0),
+                        Message::RejectMemory(mid)
+                    ),
                 ]
-                .spacing(8),
+                .spacing(8)
+                .align_y(Alignment::Center),
             );
         }
 
         scrollable(page).height(Fill).into()
+    }
+
+    fn provider_card<'a>(&'a self, p: &'a opendive_common::ProviderConfig) -> Element<'a, Message> {
+        let pid = p.id.clone();
+        let enabled = p.enabled;
+        let mut inner = column![
+            row![
+                icon("cpu", 15.0, if enabled { ACCENT } else { FAINT }),
+                Space::new(Length::Fixed(8.0), Length::Shrink),
+                text(p.name.clone()).size(14.0).color(TEXT).width(Fill),
+                text(if enabled { "enabled" } else { "disabled" })
+                    .size(11.0)
+                    .color(if enabled { ACCENT } else { FAINT }),
+                ghost_btn(
+                    text((if enabled { "Disable" } else { "Enable" }).to_string())
+                        .size(12.0)
+                        .color(DIM),
+                    Message::ProviderToggle {
+                        provider_id: pid.clone(),
+                        enabled: !enabled
+                    },
+                    10.0,
+                    5.0,
+                ),
+            ]
+            .align_y(Alignment::Center),
+            hint(format!("{} • {}", p.kind_label(), p.base_url)),
+        ]
+        .spacing(6);
+
+        let test_btn = ghost_btn(
+            row![
+                icon("zap", 13.0, DIM),
+                Space::new(Length::Fixed(6.0), Length::Shrink),
+                text("Test connection".to_string()).size(12.0).color(DIM),
+            ]
+            .align_y(Alignment::Center),
+            Message::TestProvider(pid.clone()),
+            10.0,
+            6.0,
+        );
+
+        if p.requires_key {
+            let draft = self
+                .key_drafts
+                .get(&pid)
+                .map(String::as_str)
+                .unwrap_or("")
+                .to_string();
+            let pid_in = pid.clone();
+            inner = inner.push(
+                row![
+                    text_input("API key", &draft)
+                        .on_input(move |v| Message::ProviderKeyInput {
+                            provider_id: pid_in.clone(),
+                            key: v,
+                        })
+                        .secure(true)
+                        .size(12.0)
+                        .padding(8.0)
+                        .width(Fill)
+                        .style(input_style),
+                    ghost_btn(
+                        text("Save".to_string()).size(12.0).color(TEXT),
+                        Message::SaveProviderKey {
+                            provider_id: pid.clone()
+                        },
+                        12.0,
+                        6.0,
+                    ),
+                    test_btn,
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+            );
+        } else {
+            inner = inner.push(row![test_btn].spacing(8));
+        }
+
+        if let Some(res) = self.test_results.get(&pid) {
+            let ok = res.starts_with('✓');
+            inner = inner.push(
+                row![
+                    icon(
+                        if ok { "circle-check" } else { "circle-alert" },
+                        13.0,
+                        if ok { ACCENT } else { DANGER },
+                    ),
+                    Space::new(Length::Fixed(6.0), Length::Shrink),
+                    text(res.trim_start_matches(['✓', '✗', ' ']).to_string())
+                        .size(11.0)
+                        .color(if ok { ACCENT } else { DANGER }),
+                ]
+                .align_y(Alignment::Center),
+            );
+        }
+        container(inner)
+            .padding(14.0)
+            .style(|_| card_style())
+            .into()
+    }
+
+    fn roles_view(&self) -> Element<'_, Message> {
+        let mut col = column![].spacing(8);
+        for (role, label) in [
+            ("agent", "Agent (planning + actions)"),
+            ("vision", "Vision (screenshots)"),
+            ("voice", "Voice"),
+            ("fast", "Fast (classification)"),
+        ] {
+            let saved: &str = match role {
+                "agent" => self.settings_cache.roles.agent.as_deref().unwrap_or(""),
+                "vision" => self.settings_cache.roles.vision.as_deref().unwrap_or(""),
+                "voice" => self.settings_cache.roles.voice.as_deref().unwrap_or(""),
+                "fast" => self.settings_cache.roles.fast.as_deref().unwrap_or(""),
+                _ => "",
+            };
+            let role_owned = role.to_string();
+            let display: &str = self
+                .role_inputs
+                .get(&role_owned)
+                .map(String::as_str)
+                .unwrap_or(saved);
+            let ro = role_owned.clone();
+            let set_value = display.to_string();
+            col = col.push(
+                row![
+                    text(label.to_string())
+                        .size(13.0)
+                        .color(TEXT)
+                        .width(Length::Fixed(210.0)),
+                    text_input("provider:model (empty = auto)", display)
+                        .on_input(move |v| Message::RoleInputChanged {
+                            role: ro.clone(),
+                            value: v
+                        })
+                        .size(12.0)
+                        .padding(8.0)
+                        .width(Fill)
+                        .style(input_style),
+                    ghost_btn(
+                        text("Set".to_string()).size(12.0).color(TEXT),
+                        Message::SetRole {
+                            role: role_owned.clone(),
+                            value: set_value
+                        },
+                        12.0,
+                        6.0,
+                    ),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+            );
+        }
+        col.into()
+    }
+
+    fn models_view(&self) -> Element<'_, Message> {
+        let models = self.core.providers.registry.all();
+        if models.is_empty() {
+            return hint(
+                "No models discovered yet — make sure Ollama or LM Studio is running, then press Discover models.",
+            )
+            .into();
+        }
+        let mut col = column![].spacing(4);
+        for m in models.iter().take(30) {
+            let value = format!("{}:{}", m.provider_id, m.id);
+            let caps = [
+                m.capabilities.vision.then_some("vision"),
+                m.capabilities.tool_calling.then_some("tools"),
+                m.capabilities.reasoning.then_some("reasoning"),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" • ");
+            col = col.push(
+                row![
+                    icon("cpu", 13.0, DIM),
+                    Space::new(Length::Fixed(8.0), Length::Shrink),
+                    text(m.id.clone()).size(12.0).color(TEXT).width(Fill),
+                    if caps.is_empty() {
+                        hint("")
+                    } else {
+                        text(caps).size(10.0).color(FAINT).into()
+                    },
+                    ghost_btn(
+                        text("Agent".to_string()).size(10.0).color(DIM),
+                        Message::PickModel {
+                            role: "agent".into(),
+                            value: value.clone()
+                        },
+                        8.0,
+                        3.0,
+                    ),
+                    ghost_btn(
+                        text("Vision".to_string()).size(10.0).color(DIM),
+                        Message::PickModel {
+                            role: "vision".into(),
+                            value: value.clone()
+                        },
+                        8.0,
+                        3.0,
+                    ),
+                    ghost_btn(
+                        text("Fast".to_string()).size(10.0).color(DIM),
+                        Message::PickModel {
+                            role: "fast".into(),
+                            value
+                        },
+                        8.0,
+                        3.0,
+                    ),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center)
+                .padding([5.0, 8.0]),
+            );
+        }
+        col.into()
+    }
+
+    fn voice_settings_view(&self) -> Element<'_, Message> {
+        let s = &self.settings_cache;
+        column![
+            self.toggle_row(
+                "Enable voice input",
+                "Push-to-talk with the mic button or voice hotkey",
+                s.audio.voice_enabled,
+                Message::Toggle(Toggle::VoiceEnabled),
+            ),
+            self.toggle_row(
+                "Continuous listening",
+                "Keep listening without push-to-talk (experimental)",
+                s.audio.continuous_listening,
+                Message::Toggle(Toggle::ContinuousListening),
+            ),
+            self.toggle_row(
+                "Speak responses",
+                "Read assistant replies aloud via TTS",
+                s.audio.speak_responses,
+                Message::Toggle(Toggle::SpeakResponses),
+            ),
+            self.setting_input("STT endpoint", "OpenAI-compatible /v1 base URL (e.g. http://localhost:8080/v1 or http://localhost:11434/v1)", "stt_url"),
+            self.setting_input("TTS endpoint", "OpenAI-compatible /v1 base URL for speech synthesis", "tts_url"),
+            self.setting_input("TTS voice", "Voice name (e.g. alloy, or a Kokoro voice)", "tts_voice"),
+            self.setting_input("Microphone", "Input device name substring (empty = system default)", "microphone"),
+        ]
+        .spacing(10)
+        .into()
+    }
+
+    fn vision_settings_view(&self) -> Element<'_, Message> {
+        let s = &self.settings_cache;
+        column![
+            self.toggle_row(
+                "Change detection",
+                "Only send frames that differ from the previous capture",
+                s.vision.change_detection,
+                Message::Toggle(Toggle::ChangeDetection),
+            ),
+            self.toggle_row(
+                "Privacy pause (vision)",
+                "Stop capturing the screen entirely",
+                s.vision.paused,
+                Message::Toggle(Toggle::VisionPaused),
+            ),
+            self.setting_input(
+                "Capture rate (Hz)",
+                "0.1 – 10 frames per second sent to the model",
+                "capture_hz"
+            ),
+            self.setting_input(
+                "Image quality",
+                "JPEG quality 1–100 for frames sent to the model",
+                "image_quality"
+            ),
+            self.setting_input(
+                "Max frame width",
+                "Downscale frames wider than this many pixels",
+                "max_width"
+            ),
+        ]
+        .spacing(10)
+        .into()
+    }
+
+    fn privacy_view(&self) -> Element<'_, Message> {
+        let s = &self.settings_cache;
+        column![
+            self.toggle_row(
+                "Privacy pause (agent)",
+                "Agent may not capture the screen or control the computer",
+                s.privacy_paused,
+                Message::Toggle(Toggle::PrivacyPaused),
+            ),
+            self.setting_input(
+                "Max actions per task",
+                "Hard limit on actions before the task is stopped",
+                "max_actions"
+            ),
+            self.setting_input(
+                "Max task duration (s)",
+                "Wall-clock limit per task",
+                "max_seconds"
+            ),
+        ]
+        .spacing(10)
+        .into()
+    }
+
+    fn firecrawl_view(&self) -> Element<'_, Message> {
+        let s = &self.settings_cache;
+        let draft = self
+            .key_drafts
+            .get("firecrawl")
+            .map(String::as_str)
+            .unwrap_or("")
+            .to_string();
+        column![
+            self.toggle_row(
+                "Enable Firecrawl",
+                "Let the agent search and scrape the web",
+                s.firecrawl.enabled,
+                Message::Toggle(Toggle::FirecrawlEnabled),
+            ),
+            self.setting_input(
+                "Firecrawl endpoint",
+                "Leave empty for https://api.firecrawl.dev",
+                "firecrawl_url"
+            ),
+            row![
+                text_input("Firecrawl API key", &draft)
+                    .on_input(Message::FirecrawlKeyInput)
+                    .secure(true)
+                    .size(12.0)
+                    .padding(8.0)
+                    .width(Fill)
+                    .style(input_style),
+                ghost_btn(
+                    text("Save".to_string()).size(12.0).color(TEXT),
+                    Message::SaveFirecrawlKey,
+                    12.0,
+                    6.0,
+                ),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center),
+        ]
+        .spacing(10)
+        .into()
+    }
+
+    /// A labelled text field backed by `setting_drafts` (live-applied).
+    fn setting_input<'a>(
+        &'a self,
+        label: &'static str,
+        desc: &'static str,
+        key: &'static str,
+    ) -> Element<'a, Message> {
+        let value = self
+            .setting_drafts
+            .get(key)
+            .map(String::as_str)
+            .unwrap_or("");
+        let key_in = key;
+        column![
+            row![
+                text(label.to_string())
+                    .size(13.0)
+                    .color(TEXT)
+                    .width(Length::Fixed(170.0)),
+                text_input("", value)
+                    .on_input(move |v| Message::SettingInput {
+                        key: key_in.to_string(),
+                        value: v,
+                    })
+                    .size(12.0)
+                    .padding(8.0)
+                    .width(Fill)
+                    .style(input_style),
+            ]
+            .spacing(10)
+            .align_y(Alignment::Center),
+            hint(desc.to_string()),
+        ]
+        .spacing(4)
+        .into()
+    }
+
+    fn toggle_row(
+        &self,
+        label: &'static str,
+        desc: &'static str,
+        on: bool,
+        msg: Message,
+    ) -> Element<'_, Message> {
+        let track = if on { ACCENT } else { HOVER };
+        button(
+            row![
+                column![
+                    text(label.to_string()).size(13.0).color(TEXT),
+                    text(desc.to_string()).size(11.0).color(FAINT),
+                ]
+                .width(Fill),
+                // switch visual
+                container(Space::new(Length::Fixed(34.0), Length::Fixed(20.0))).style(move |_| {
+                    container::Style {
+                        background: Some(iced::Background::Color(track)),
+                        border: iced::Border {
+                            radius: 999.0.into(),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    }
+                }),
+            ]
+            .spacing(12)
+            .align_y(Alignment::Center),
+        )
+        .on_press(msg)
+        .padding([8.0, 12.0])
+        .width(Fill)
+        .style(move |_, status| button::Style {
+            background: Some(iced::Background::Color(match status {
+                button::Status::Hovered | button::Status::Pressed => HOVER,
+                _ => CARD,
+            })),
+            text_color: TEXT,
+            border: iced::Border {
+                color: BORDER,
+                width: 1.0,
+                radius: 10.0.into(),
+            },
+            shadow: iced::Shadow::default(),
+        })
+        .into()
     }
 }
 
@@ -853,6 +1822,17 @@ impl KindLabel for opendive_common::ProviderConfig {
             LmStudio => "LM Studio",
         }
     }
+}
+
+fn shortcut_row<'a>(label: &'a str, value: &'a str) -> Element<'a, Message> {
+    row![
+        text(label.to_string())
+            .size(12.0)
+            .color(DIM)
+            .width(Length::Fixed(120.0)),
+        text(value.to_string()).size(12.0).color(TEXT),
+    ]
+    .into()
 }
 
 impl OpenDiveApp {
@@ -889,6 +1869,26 @@ impl OpenDiveApp {
                 }
                 if tab == Tab::Settings {
                     self.load_memories();
+                    self.sync_setting_drafts();
+                }
+            }
+            Message::NewChat => {
+                self.messages.clear();
+                self.thinking.clear();
+                self.tab = Tab::Chat;
+            }
+            Message::TogglePreviewPane => {
+                let cur = self.settings_cache.ui.show_preview;
+                self.core.update_settings(|s| s.ui.show_preview = !cur);
+            }
+            Message::RefreshPreview => {
+                if let Ok(Some(frame)) = self.core.vision.capture_fresh() {
+                    if let Ok(bytes) =
+                        base64::engine::general_purpose::STANDARD.decode(&frame.jpeg_b64)
+                    {
+                        self.preview =
+                            Some((image::Handle::from_bytes(bytes), frame.width, frame.height));
+                    }
                 }
             }
             Message::RefreshHistory => self.load_history(),
@@ -903,17 +1903,29 @@ impl OpenDiveApp {
             Message::SelectTask(id) => {
                 self.selected_task_actions =
                     self.core.history.task_actions(&id).unwrap_or_default();
-                self.tab = Tab::History; // stays; detail shown when non-empty
             }
             Message::BackToChat => {
                 self.selected_task_actions.clear();
                 self.tab = Tab::Chat;
             }
             Message::ProviderKeyInput { provider_id, key } => {
-                self.settings_draft_keys
-                    .insert(provider_id.clone(), key.clone());
-                if !key.is_empty() {
-                    let _ = self.core.set_provider_key(&provider_id, &key);
+                self.key_drafts.insert(provider_id, key);
+            }
+            Message::SaveProviderKey { provider_id } => {
+                if let Some(key) = self.key_drafts.get(&provider_id).cloned() {
+                    if !key.trim().is_empty() {
+                        match self.core.set_provider_key(&provider_id, &key) {
+                            Ok(()) => {
+                                self.test_results
+                                    .insert(provider_id.clone(), "key saved".into());
+                                self.key_drafts.remove(&provider_id);
+                            }
+                            Err(e) => {
+                                self.test_results
+                                    .insert(provider_id.clone(), format!("save failed: {e}"));
+                            }
+                        }
+                    }
                 }
             }
             Message::ProviderToggle {
@@ -925,12 +1937,25 @@ impl OpenDiveApp {
                         p.enabled = enabled;
                     }
                 });
+                let providers = self.core.providers.clone();
+                let handle = self.core.tokio_handle.clone();
+                return Task::perform(
+                    async move {
+                        let (tx, rx) = tokio::sync::oneshot::channel();
+                        handle.spawn(async move {
+                            let _ = providers.discover_models().await;
+                            let _ = tx.send(());
+                        });
+                        let _ = rx.await;
+                        Message::Tick
+                    },
+                    |m| m,
+                );
             }
             Message::TestProvider(pid) => {
-                let core = self.core.clone();
+                let providers = self.core.providers.clone();
+                let handle = self.core.tokio_handle.clone();
                 let pid2 = pid.clone();
-                let handle = core.tokio_handle.clone();
-                let providers = core.providers.clone();
                 return Task::perform(
                     async move {
                         let (tx, rx) = tokio::sync::oneshot::channel();
@@ -968,13 +1993,13 @@ impl OpenDiveApp {
                 );
             }
             Message::DiscoverModels => {
-                let core = self.core.clone();
-                let handle = core.tokio_handle.clone();
+                let providers = self.core.providers.clone();
+                let handle = self.core.tokio_handle.clone();
                 return Task::perform(
                     async move {
                         let (tx, rx) = tokio::sync::oneshot::channel();
                         handle.spawn(async move {
-                            let _ = core.providers.discover_models().await;
+                            let _ = providers.discover_models().await;
                             let _ = tx.send(());
                         });
                         let _ = rx.await;
@@ -984,57 +2009,77 @@ impl OpenDiveApp {
                 );
             }
             Message::SetRole { role, value } => {
-                self.core.update_settings(|s| match role.as_str() {
-                    "agent" => s.roles.agent = Some(value),
-                    "vision" => s.roles.vision = Some(value),
-                    "voice" => s.roles.voice = Some(value),
-                    "fast" => s.roles.fast = Some(value),
-                    _ => {}
+                let v = value.trim().to_string();
+                self.role_inputs.insert(role.clone(), v.clone());
+                self.core.update_settings(|s| {
+                    let slot = match role.as_str() {
+                        "agent" => &mut s.roles.agent,
+                        "vision" => &mut s.roles.vision,
+                        "voice" => &mut s.roles.voice,
+                        "fast" => &mut s.roles.fast,
+                        _ => return,
+                    };
+                    *slot = if v.is_empty() { None } else { Some(v.clone()) };
+                });
+            }
+            Message::PickModel { role, value } => {
+                self.role_inputs.insert(role.clone(), value.clone());
+                self.core.update_settings(|s| {
+                    let slot = match role.as_str() {
+                        "agent" => &mut s.roles.agent,
+                        "vision" => &mut s.roles.vision,
+                        "voice" => &mut s.roles.voice,
+                        "fast" => &mut s.roles.fast,
+                        _ => return,
+                    };
+                    *slot = Some(value.clone());
                 });
             }
             Message::RoleInputChanged { role, value } => {
                 self.role_inputs.insert(role, value);
             }
+            Message::SettingInput { key, value } => {
+                self.setting_drafts.insert(key.clone(), value.clone());
+                self.apply_setting(&key, &value);
+            }
+            Message::Toggle(t) => {
+                self.core.update_settings(|s| match t {
+                    Toggle::VoiceEnabled => s.audio.voice_enabled = !s.audio.voice_enabled,
+                    Toggle::ContinuousListening => {
+                        s.audio.continuous_listening = !s.audio.continuous_listening
+                    }
+                    Toggle::SpeakResponses => s.audio.speak_responses = !s.audio.speak_responses,
+                    Toggle::PrivacyPaused => s.privacy_paused = !s.privacy_paused,
+                    Toggle::VisionPaused => s.vision.paused = !s.vision.paused,
+                    Toggle::ChangeDetection => {
+                        s.vision.change_detection = !s.vision.change_detection
+                    }
+                    Toggle::FirecrawlEnabled => s.firecrawl.enabled = !s.firecrawl.enabled,
+                });
+            }
             Message::FirecrawlKeyInput(key) => {
-                self.settings_draft_keys
-                    .insert("firecrawl".into(), key.clone());
-                if !key.is_empty() {
-                    let _ = self.core.set_provider_key("firecrawl", &key);
+                self.key_drafts.insert("firecrawl".into(), key);
+            }
+            Message::SaveFirecrawlKey => {
+                if let Some(key) = self.key_drafts.get("firecrawl").cloned() {
+                    if !key.trim().is_empty() {
+                        let _ = self.core.set_provider_key("firecrawl", &key);
+                        self.key_drafts.remove("firecrawl");
+                        self.push_message(MessageRole::System, "Firecrawl key saved.".into());
+                    }
                 }
             }
-            Message::ToggleVoice => {
-                self.voice_listening = !self.voice_listening;
-            }
-            Message::PlatformEvent(ev) => {
-                match ev {
-                    PlatformEvent::Hotkey(id) => match id.as_str() {
-                        opendive_platform::HK_QUICK_INPUT => {
-                            // Focus handled by window; just ensure chat tab.
-                            self.tab = Tab::Chat;
-                        }
-                        opendive_platform::HK_VOICE => self.voice_listening = !self.voice_listening,
-                        opendive_platform::HK_STOP => self.core.stop_task(),
-                        opendive_platform::HK_OPEN_WINDOW => {}
-                        _ => {}
-                    },
-                    PlatformEvent::TrayAction(a) => match a {
-                        opendive_platform::TrayAction::OpenMain
-                        | opendive_platform::TrayAction::QuickInput => {
-                            self.tab = Tab::Chat;
-                        }
-                        opendive_platform::TrayAction::ToggleVoice => {
-                            self.voice_listening = !self.voice_listening
-                        }
-                        opendive_platform::TrayAction::StopTask => self.core.stop_task(),
-                        opendive_platform::TrayAction::Settings => self.tab = Tab::Settings,
-                        opendive_platform::TrayAction::Quit => {
-                            if let Some(id) = self.window_id {
-                                return iced::window::close::<()>(id).map(|_| Message::Tick);
-                            }
-                        }
-                    },
-                    PlatformEvent::TrayClicked => self.tab = Tab::Chat,
+            Message::ToggleVoice => return self.toggle_voice(),
+            Message::VoiceTranscript(Ok(text)) => {
+                let text = text.trim().to_string();
+                if !text.is_empty() {
+                    self.push_message(MessageRole::User, text.clone());
+                    self.input = text;
+                    self.send_instruction();
                 }
+            }
+            Message::VoiceTranscript(Err(e)) => {
+                self.push_message(MessageRole::System, format!("Voice: {e}"));
             }
             Message::ClearOverlay => {
                 opendive_overlay::clear(&self.core.overlay_state);
@@ -1048,94 +2093,95 @@ impl OpenDiveApp {
                 self.core.memory.reject(&id);
                 self.load_memories();
             }
+            Message::PlatformEvent(ev) => match ev {
+                PlatformEvent::Hotkey(id) => match id.as_str() {
+                    opendive_platform::HK_QUICK_INPUT => self.tab = Tab::Chat,
+                    opendive_platform::HK_VOICE => return self.toggle_voice(),
+                    opendive_platform::HK_STOP => self.core.stop_task(),
+                    opendive_platform::HK_OPEN_WINDOW => self.tab = Tab::Chat,
+                    _ => {}
+                },
+                PlatformEvent::TrayAction(a) => match a {
+                    opendive_platform::TrayAction::OpenMain
+                    | opendive_platform::TrayAction::QuickInput => self.tab = Tab::Chat,
+                    opendive_platform::TrayAction::ToggleVoice => return self.toggle_voice(),
+                    opendive_platform::TrayAction::StopTask => self.core.stop_task(),
+                    opendive_platform::TrayAction::Settings => self.tab = Tab::Settings,
+                    opendive_platform::TrayAction::Quit => {
+                        if let Some(id) = self.window_id {
+                            return iced::window::close::<()>(id).map(|_| Message::Tick);
+                        }
+                    }
+                },
+                PlatformEvent::TrayClicked => self.tab = Tab::Chat,
+            },
             Message::Tick => {
-                self.core.apply_settings();
+                // apply_settings() is invoked by update_settings() on every
+                // change; here we only refresh cached views.
                 self.settings_cache = self.core.settings.read().clone();
                 self.load_history();
                 self.load_memories();
             }
-            Message::WindowIdReady(id) => {
-                self.window_id = id;
-            }
+            Message::WindowIdReady(id) => self.window_id = id,
         }
         Task::none()
     }
 
     fn view(&self) -> Element<'_, Message> {
-        let status_dot =
-            container(Space::new(Length::Fixed(10.0), Length::Fixed(10.0))).style(move |_| {
-                container::Style {
-                    background: Some(iced::Background::Color(self.status_color())),
-                    border: iced::Border {
-                        radius: 5.0.into(),
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                }
-            });
-
-        let nav = row![
-            button(text("Chat").size(14))
-                .on_press(Message::Navigate(Tab::Chat))
-                .padding([8, 16]),
-            button(text("History").size(14))
-                .on_press(Message::Navigate(Tab::History))
-                .padding([8, 16]),
-            button(text("Settings").size(14))
-                .on_press(Message::Navigate(Tab::Settings))
-                .padding([8, 16]),
-            Space::new(Fill, Length::Shrink),
-            status_dot,
-            text(format!(" {}", self.status.label()))
-                .size(12)
-                .color(iced::Color::from_rgb(0.6, 0.6, 0.65)),
-        ]
-        .spacing(4);
-
-        let content: Element<Message> = match self.tab {
+        let mut main = column![self.header_view()].height(Fill);
+        let content: Element<'_, Message> = match self.tab {
             Tab::Chat => {
                 if !self.selected_task_actions.is_empty() {
-                    self.task_detail_view()
+                    container(self.task_detail_view())
+                        .padding([0.0, 16.0])
+                        .width(Fill)
+                        .into()
                 } else {
-                    row![
-                        container(self.chat_view()).width(Fill),
-                        if self.core.settings.read().ui.show_preview {
-                            let el: Element<'_, Message> = container(self.preview_view())
-                                .width(Length::Fixed(420.0))
-                                .into();
-                            el
-                        } else {
-                            Space::new(Length::Fixed(0.0), Length::Shrink).into()
-                        },
-                    ]
-                    .spacing(0)
-                    .into()
+                    let chat = self.chat_view();
+                    if self.settings_cache.ui.show_preview {
+                        row![
+                            container(chat).width(Fill),
+                            container(
+                                column![container(self.preview_view())
+                                    .padding(12.0)
+                                    .width(Length::Fixed(340.0))
+                                    .style(|_| card_style())]
+                                .width(Fill)
+                                .height(Fill)
+                                .padding([8.0, 12.0]),
+                            )
+                            .width(Length::Fixed(364.0)),
+                        ]
+                        .spacing(0)
+                        .into()
+                    } else {
+                        chat
+                    }
                 }
             }
-            Tab::History => self.history_view(),
-            Tab::Settings => self.settings_view(),
+            Tab::History => container(self.history_view())
+                .padding([12.0, 16.0])
+                .width(Fill)
+                .into(),
+            Tab::Settings => container(self.settings_view())
+                .padding([12.0, 16.0])
+                .width(Fill)
+                .into(),
         };
+        main = main.push(content);
 
-        container(
-            column![
-                container(nav).padding([10, 16]),
-                container(content).padding(iced::Padding {
-                    top: 0.0,
-                    right: 12.0,
-                    bottom: 12.0,
-                    left: 12.0
+        row![
+            self.sidebar_view(),
+            container(main)
+                .width(Fill)
+                .height(Fill)
+                .style(|_| container::Style {
+                    background: Some(iced::Background::Color(BG)),
+                    ..Default::default()
                 }),
-            ]
-            .height(Fill),
-        )
+        ]
         .width(Fill)
         .height(Fill)
-        .style(|_| container::Style {
-            background: Some(iced::Background::Color(iced::Color::from_rgb(
-                0.09, 0.09, 0.11,
-            ))),
-            ..Default::default()
-        })
         .into()
     }
 }
@@ -1144,7 +2190,6 @@ impl OpenDiveApp {
 fn subscription(app: &OpenDiveApp) -> iced::Subscription<Message> {
     let mut subs = Vec::new();
 
-    // Agent events broadcast → Message::AgentEvent
     let mut rx = app.core.subscribe();
     subs.push(iced::Subscription::run_with_id(
         "agent-events",
@@ -1159,7 +2204,6 @@ fn subscription(app: &OpenDiveApp) -> iced::Subscription<Message> {
         },
     ));
 
-    // Platform events (tray clicks, hotkeys).
     let mut prx = app.core.platform.subscribe();
     subs.push(iced::Subscription::run_with_id(
         "platform-events",
@@ -1174,7 +2218,6 @@ fn subscription(app: &OpenDiveApp) -> iced::Subscription<Message> {
         },
     ));
 
-    // Periodic tick for settings/history refresh.
     subs.push(iced::time::every(std::time::Duration::from_secs(2)).map(|_| Message::Tick));
 
     iced::Subscription::batch(subs)
@@ -1186,8 +2229,8 @@ pub fn run(core: Arc<AppCore>) -> iced::Result {
         .subscription(subscription)
         .theme(|_| Theme::Dark)
         .window(iced::window::Settings {
-            size: iced::Size::new(1100.0, 750.0),
-            min_size: Some(iced::Size::new(800.0, 500.0)),
+            size: iced::Size::new(1180.0, 780.0),
+            min_size: Some(iced::Size::new(860.0, 560.0)),
             ..Default::default()
         })
         .run_with(move || {

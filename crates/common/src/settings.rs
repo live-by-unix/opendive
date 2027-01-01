@@ -45,6 +45,16 @@ pub struct AudioSettings {
     pub tts_rate: f32,
     /// Selected microphone device name (None = system default).
     pub microphone: Option<String>,
+    /// OpenAI-compatible STT endpoint base URL (e.g. http://localhost:8080/v1
+    /// for whisper.cpp server, or https://api.openai.com/v1).
+    #[serde(default)]
+    pub stt_url: Option<String>,
+    /// OpenAI-compatible TTS endpoint base URL.
+    #[serde(default)]
+    pub tts_url: Option<String>,
+    /// Speak agent responses aloud via TTS.
+    #[serde(default)]
+    pub speak_responses: bool,
 }
 
 impl Default for AudioSettings {
@@ -55,6 +65,9 @@ impl Default for AudioSettings {
             tts_voice: None,
             tts_rate: 1.0,
             microphone: None,
+            stt_url: None,
+            tts_url: None,
+            speak_responses: false,
         }
     }
 }
@@ -111,20 +124,11 @@ impl Default for ShortcutConfig {
 }
 
 /// Firecrawl configuration. Key stored in keyring, not here.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct FirecrawlSettings {
     pub enabled: bool,
     /// Custom/self-hosted endpoint; None = https://api.firecrawl.dev
     pub base_url: Option<String>,
-}
-
-impl Default for FirecrawlSettings {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            base_url: None,
-        }
-    }
 }
 
 /// Agent execution limits.

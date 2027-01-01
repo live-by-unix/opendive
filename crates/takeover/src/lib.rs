@@ -277,7 +277,6 @@ mod tests {
         assert_eq!(m.state(), TakeoverState::Idle);
         assert!(m.transition(TakeoverEvent::StartTask).is_ok());
         assert_eq!(m.state(), TakeoverState::Running);
-        assert!(!m.allows_agent_action() == false); // running allows action
         assert!(m.allows_agent_action());
 
         m.request_takeover(TakeoverReason::SensitiveAction {

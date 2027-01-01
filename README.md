@@ -19,9 +19,8 @@ approve, or take over.
   perceptual-hash change detection, configurable quality/rate, live preview.
 - **Real computer control** — mouse move/click/drag/scroll, keyboard
   press/hold/type via native OS APIs (enigo), with post-action observation.
-- **Any AI provider** — OpenAI, Anthropic, Gemini, Groq, OpenRouter, Together,
-  Fireworks, Mistral, DeepSeek, xAI, Cerebras, custom OpenAI-compatible
-  endpoints, plus **Ollama** and **LM Studio** for fully local operation.
+- **Local AI providers** — **Ollama** and **LM Studio** out of the box.
+  Everything runs on your machine; no API keys or cloud accounts required.
   Dynamic model registry with honest capability profiles.
 - **Model roles** — separate models for agent, vision, voice, and fast
   decisions.
@@ -76,10 +75,11 @@ OpenDive lives in the menu bar / tray. Use the configured global shortcut
 
 ## Quick start
 
-1. **Settings → Providers**: add a provider + API key (stored in your OS
-   keychain) or use Ollama/LM Studio with no key.
-2. **Test** the connection, then set the **agent** role model
-   (`provider:model-id`, e.g. `openai:gpt-4o`, `ollama:qwen2.5vl:7b`).
+1. Install a local model server — [Ollama](https://ollama.com)
+   (`ollama pull qwen2.5vl:7b`) or [LM Studio](https://lmstudio.ai).
+2. Open **Settings → Providers**: both presets are preconfigured. Press
+   **Discover models**, then assign the **agent** role
+   (`provider:model-id`, e.g. `ollama:qwen2.5vl:7b`).
 3. Grant OS permissions (screen recording, accessibility, mic).
 4. Type an instruction — e.g. *"Open Safari and look up the weather in
    Berlin"* — and watch it work in the Preview pane.
@@ -145,7 +145,7 @@ way. `cargo fmt`, `clippy`, and `cargo test --workspace` must pass.
 
 ## Security
 
-API keys live in the OS keychain. History/memory writes are secret-redacted.
+Provider keys (if any) live in the OS keychain. History/memory writes are secret-redacted.
 The permission engine gates every action; Takeover Mode guarantees zero
 agent observation while you act. See [SECURITY.md](SECURITY.md) and
 [docs/security.md](docs/security.md). Report vulnerabilities privately via

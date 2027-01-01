@@ -1,24 +1,29 @@
 # AI Providers
 
-OpenDive uses a modular provider system. You bring your own credentials;
-nothing is hardcoded to a specific vendor or model version.
+OpenDive ships with **local providers only**: Ollama and LM Studio. Your
+data never leaves your machine — screen frames, instructions, and task
+history stay on-device unless you explicitly configure a voice endpoint.
 
 ## Supported providers
 
-**Cloud** — OpenAI, Anthropic, Google Gemini, Groq, OpenRouter, Together AI,
-Fireworks AI, Mistral, DeepSeek, xAI, Cerebras, and any custom
-OpenAI-compatible endpoint (set a custom `base_url`).
+**Ollama** — `http://localhost:11434` (preconfigured, enabled by default).
 
-**Local** — Ollama (`http://localhost:11434/v1`), LM Studio
-(`http://localhost:1234/v1`), llama.cpp server, and other
-OpenAI-compatible local servers.
+**LM Studio** — `http://localhost:1234/v1` (preconfigured, OpenAI-compatible
+API, no API key required unless you set one in LM Studio).
 
-## Adding a provider
+Both providers are local. If a server isn't running, model discovery simply
+reports no models for it — nothing breaks.
 
-Settings → Providers → enter your API key (stored in the OS keychain) and,
-if needed, a custom base URL. Press **Test** to verify connectivity. Press
-**Discover models** where the provider exposes a `/models` endpoint; you can
-always type a model id manually.
+## Setup
+
+1. Install and run a local server:
+   - Ollama: `ollama serve`, then `ollama pull <model>` (see
+     [local-models.md](local-models.md) for recommendations).
+   - LM Studio: start the local server (Developer → Start Server).
+2. Open OpenDive → Settings → Providers. Both presets are listed; use
+   **Enable/Disable** to control them and **Test connection** to verify.
+3. Press **Discover models** to populate the registry from the running
+   server(s). You can also type a model id manually in a role field.
 
 ## Model roles
 
@@ -31,24 +36,29 @@ Different roles can use different models:
 | `voice` | STT/TTS-adjacent text generation |
 | `fast` | Cheap classification and small decisions |
 
-Set each as `provider:model-id`, e.g. `openai:gpt-4o` or `ollama:qwen2.5vl:7b`.
+Set each as `provider:model-id`, e.g. `ollama:qwen3.5:4b` or
+`lmstudio:my-model`. Leaving a role empty makes the agent pick the first
+model with tool-calling capability.
+
+In the discovered-models list, the **Agent**, **Vision**, and **Fast**
+buttons assign a model to that role in one click.
 
 ## Capability profiles
 
-Every discovered or manually added model gets a capability profile:
-vision, reasoning, tool calling, audio input/output, real-time audio,
-streaming, structured output, and context window. The registry only offers
-a model for a role if its capabilities fit — a text-only model is never
-advertised as vision-capable.
+Every discovered model gets a capability profile: vision, reasoning, tool
+calling, audio input/output, streaming, structured output, and context
+window. Ollama reports these authoritatively per model; LM Studio models
+are inferred conservatively from the model id. A model without vision is
+never sent screenshots as image parts — OpenDive falls back to a dedicated
+vision model or a text description instead.
 
 ## Streaming
 
-Chat completions stream token-by-token where supported; partial responses
-render live in the conversation view. Streaming is a declared capability —
-providers without it fall back to single-shot responses.
+Chat completions stream token-by-token; partial responses render live in
+the conversation view as "Thinking…".
 
 ## Errors
 
 Provider errors surface in the UI with the HTTP status and message. Common
-causes: invalid key, exhausted quota, model id typo, or an unreachable
-local server. Test connectivity before assigning a role.
+causes: the local server isn't running, the model id is wrong, or the model
+is still loading (first inference after `ollama pull` can take a while).

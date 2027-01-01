@@ -50,10 +50,19 @@ impl AudioClip {
 }
 
 /// Records audio from the default (or named) input device.
+///
+/// `cpal::Stream` is `!Send`, so the stream lives on a dedicated thread that
+/// owns it for its whole lifetime. This keeps `MicRecorder` (and therefore
+/// `AppCore`) `Send + Sync`.
 pub struct MicRecorder {
     device_name: Option<String>,
     samples: Arc<Mutex<Vec<i16>>>,
-    stream: Mutex<Option<cpal::Stream>>,
+    control: Mutex<Option<RecorderHandle>>,
+}
+
+struct RecorderHandle {
+    stop_tx: std::sync::mpsc::Sender<()>,
+    join: std::thread::JoinHandle<()>,
 }
 
 impl MicRecorder {
@@ -61,65 +70,109 @@ impl MicRecorder {
         Self {
             device_name,
             samples: Arc::new(Mutex::new(Vec::new())),
-            stream: Mutex::new(None),
+            control: Mutex::new(None),
         }
     }
 
-    /// Start recording. Returns immediately; call `stop()` to get the clip.
+    /// Start recording. Returns once the stream is live; call `stop()` to get
+    /// the clip.
     pub fn start(&self) -> Result<()> {
-        let host = cpal::default_host();
-        let device = match &self.device_name {
-            Some(name) => host
-                .input_devices()
-                .map_err(|e| AppError::Platform(format!("input devices: {e}")))?
-                .find(|d| d.name().map(|n| n.contains(name)).unwrap_or(false))
-                .ok_or_else(|| AppError::Platform(format!("microphone \"{name}\" not found")))?,
-            None => host
-                .default_input_device()
-                .ok_or_else(|| AppError::Platform("no input device".into()))?,
-        };
-
-        let config = device
-            .default_input_config()
-            .map_err(|e| AppError::Platform(format!("input config: {e}")))?;
-        let _sample_rate = config.sample_rate().0;
-        let channels = config.channels() as usize;
+        {
+            let guard = self.control.lock().unwrap();
+            if guard.is_some() {
+                return Err(AppError::Platform("already recording".into()));
+            }
+        }
 
         let samples = self.samples.clone();
         samples.lock().unwrap().clear();
+        let device_name = self.device_name.clone();
 
-        let stream = device
-            .build_input_stream(
-                &config.into(),
-                move |data: &[f32], _| {
-                    // Downmix to mono i16.
-                    let mut buf = samples.lock().unwrap();
-                    for frame in data.chunks(channels) {
-                        let sum: f32 = frame.iter().sum();
-                        let mono = sum / channels as f32;
-                        buf.push((mono.clamp(-1.0, 1.0) * i16::MAX as f32) as i16);
-                    }
-                },
-                |err| warn!("audio stream error: {err}"),
-                None,
-            )
-            .map_err(|e| AppError::Platform(format!("stream build: {e}")))?;
+        let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<()>>();
+        let (stop_tx, stop_rx) = std::sync::mpsc::channel::<()>();
 
-        stream
-            .play()
-            .map_err(|e| AppError::Platform(format!("stream play: {e}")))?;
-        *self.stream.lock().unwrap() = Some(stream);
+        let join = std::thread::spawn(move || {
+            let stream = (|| -> Result<cpal::Stream> {
+                let host = cpal::default_host();
+                let device = match &device_name {
+                    Some(name) => host
+                        .input_devices()
+                        .map_err(|e| AppError::Platform(format!("input devices: {e}")))?
+                        .find(|d| d.name().map(|n| n.contains(name)).unwrap_or(false))
+                        .ok_or_else(|| {
+                            AppError::Platform(format!("microphone \"{name}\" not found"))
+                        })?,
+                    None => host
+                        .default_input_device()
+                        .ok_or_else(|| AppError::Platform("no input device".into()))?,
+                };
+
+                let config = device
+                    .default_input_config()
+                    .map_err(|e| AppError::Platform(format!("input config: {e}")))?;
+                let channels = config.channels() as usize;
+
+                let stream = device
+                    .build_input_stream(
+                        &config.into(),
+                        move |data: &[f32], _| {
+                            let mut buf = samples.lock().unwrap();
+                            for frame in data.chunks(channels) {
+                                let sum: f32 = frame.iter().sum();
+                                let mono = sum / channels as f32;
+                                buf.push((mono.clamp(-1.0, 1.0) * i16::MAX as f32) as i16);
+                            }
+                        },
+                        |err| warn!("audio stream error: {err}"),
+                        None,
+                    )
+                    .map_err(|e| AppError::Platform(format!("stream build: {e}")))?;
+
+                stream
+                    .play()
+                    .map_err(|e| AppError::Platform(format!("stream play: {e}")))?;
+                Ok(stream)
+            })();
+
+            match stream {
+                Ok(stream) => {
+                    let _ = ready_tx.send(Ok(()));
+                    // Keep the stream alive until told to stop; it is dropped
+                    // here, on the thread that created it.
+                    let _ = stop_rx.recv();
+                    drop(stream);
+                }
+                Err(e) => {
+                    let _ = ready_tx.send(Err(e));
+                }
+            }
+        });
+
+        // Wait for the stream to come up (or fail) before returning.
+        match ready_rx.recv() {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => {
+                let _ = join.join();
+                return Err(e);
+            }
+            Err(_) => return Err(AppError::Platform("recorder thread died".into())),
+        }
+
+        *self.control.lock().unwrap() = Some(RecorderHandle { stop_tx, join });
         Ok(())
     }
 
     /// Stop recording and return the captured clip.
     pub fn stop(&self) -> Result<AudioClip> {
-        self.stream.lock().unwrap().take(); // dropping stops the stream
+        let handle = self.control.lock().unwrap().take();
+        if let Some(h) = handle {
+            let _ = h.stop_tx.send(());
+            let _ = h.join.join();
+        }
         let samples = std::mem::take(&mut *self.samples.lock().unwrap());
         let duration_ms = if samples.is_empty() {
             0
         } else {
-            // Assume 16kHz after resample; actual rate recorded separately.
             (samples.len() as u64 * 1000) / 16000
         };
         Ok(AudioClip {

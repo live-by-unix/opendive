@@ -144,6 +144,9 @@ pub struct AgentRuntime {
     limits: AgentLimits,
     /// Recent observation hashes for loop detection.
     obs_history: Mutex<VecDeque<u64>>,
+    /// Tokio runtime handle — `start_task` may be called from non-tokio
+    /// threads (e.g. the iced executor), where `tokio::spawn` would panic.
+    tokio_handle: tokio::runtime::Handle,
 }
 
 impl AgentRuntime {
@@ -177,6 +180,7 @@ impl AgentRuntime {
             firecrawl: Mutex::new(None),
             limits,
             obs_history: Mutex::new(VecDeque::new()),
+            tokio_handle: tokio::runtime::Handle::current(),
         })
     }
 
@@ -218,7 +222,7 @@ impl AgentRuntime {
         let takeover = self.takeover.clone();
         let notify = self.takeover_notify.clone();
 
-        tokio::spawn(async move {
+        self.tokio_handle.spawn(async move {
             let _ = takeover.start();
             let _ = events.send(AgentEvent::Status(AgentStatus::Running));
             let result = this

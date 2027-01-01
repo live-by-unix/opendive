@@ -9,7 +9,7 @@ apps/desktop ──► crates/ui (iced) ──► crates/core (AppCore)
    ┌──────────────┬───────────┬───────────┼────────────┬─────────────┐
    ▼              ▼           ▼           ▼            ▼             ▼
  agent        providers    vision    computer-     audio        overlay
- (loop)       (cloud+local) (capture) control     (STT/TTS)    (winit)
+ (loop)       (local) (capture) control     (STT/TTS)    (winit)
    │              │           │           │            │             │
    └──────► permissions ◄─────┴───────────┴────────────┘             │
               (engine)        takeover (state machine)               │
@@ -33,7 +33,7 @@ execute → observe → repeat. Loop detection via perceptual hashes prevents
 infinite action cycles; hard step limits come from `AgentLimits`.
 
 ### Provider abstraction (`crates/providers`)
-One `ProviderClient` trait covers OpenAI-compatible chat (used by OpenAI,
+One `ProviderClient` trait covers OpenAI-compatible chat and the Ollama API (used by
 Groq, OpenRouter, Together, Fireworks, Mistral, DeepSeek, xAI, Cerebras,
 LM Studio, Ollama, and custom endpoints) plus Anthropic- and
 Gemini-shaped adapters. A dynamic `ModelRegistry` tracks capability profiles

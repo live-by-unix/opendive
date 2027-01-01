@@ -36,124 +36,25 @@ pub struct ProviderConfig {
 }
 
 impl ProviderConfig {
-    /// Well-known cloud provider presets.
+    /// Built-in provider presets: local inference servers only.
     pub fn presets() -> Vec<ProviderConfig> {
         vec![
             ProviderConfig {
-                id: "openai".into(),
-                name: "OpenAI".into(),
-                kind: ProviderKind::OpenAiCompatible,
-                base_url: "https://api.openai.com/v1".into(),
-                requires_key: true,
-                enabled: false,
-                local: false,
-            },
-            ProviderConfig {
-                id: "anthropic".into(),
-                name: "Anthropic".into(),
-                kind: ProviderKind::Anthropic,
-                base_url: "https://api.anthropic.com".into(),
-                requires_key: true,
-                enabled: false,
-                local: false,
-            },
-            ProviderConfig {
-                id: "gemini".into(),
-                name: "Google Gemini".into(),
-                kind: ProviderKind::Gemini,
-                base_url: "https://generativelanguage.googleapis.com/v1beta".into(),
-                requires_key: true,
-                enabled: false,
-                local: false,
-            },
-            ProviderConfig {
-                id: "groq".into(),
-                name: "Groq".into(),
-                kind: ProviderKind::OpenAiCompatible,
-                base_url: "https://api.groq.com/openai/v1".into(),
-                requires_key: true,
-                enabled: false,
-                local: false,
-            },
-            ProviderConfig {
-                id: "openrouter".into(),
-                name: "OpenRouter".into(),
-                kind: ProviderKind::OpenAiCompatible,
-                base_url: "https://openrouter.ai/api/v1".into(),
-                requires_key: true,
-                enabled: false,
-                local: false,
-            },
-            ProviderConfig {
-                id: "together".into(),
-                name: "Together AI".into(),
-                kind: ProviderKind::OpenAiCompatible,
-                base_url: "https://api.together.xyz/v1".into(),
-                requires_key: true,
-                enabled: false,
-                local: false,
-            },
-            ProviderConfig {
-                id: "fireworks".into(),
-                name: "Fireworks AI".into(),
-                kind: ProviderKind::OpenAiCompatible,
-                base_url: "https://api.fireworks.ai/inference/v1".into(),
-                requires_key: true,
-                enabled: false,
-                local: false,
-            },
-            ProviderConfig {
-                id: "mistral".into(),
-                name: "Mistral".into(),
-                kind: ProviderKind::OpenAiCompatible,
-                base_url: "https://api.mistral.ai/v1".into(),
-                requires_key: true,
-                enabled: false,
-                local: false,
-            },
-            ProviderConfig {
-                id: "deepseek".into(),
-                name: "DeepSeek".into(),
-                kind: ProviderKind::OpenAiCompatible,
-                base_url: "https://api.deepseek.com/v1".into(),
-                requires_key: true,
-                enabled: false,
-                local: false,
-            },
-            ProviderConfig {
-                id: "xai".into(),
-                name: "xAI".into(),
-                kind: ProviderKind::OpenAiCompatible,
-                base_url: "https://api.x.ai/v1".into(),
-                requires_key: true,
-                enabled: false,
-                local: false,
-            },
-            ProviderConfig {
-                id: "cerebras".into(),
-                name: "Cerebras".into(),
-                kind: ProviderKind::OpenAiCompatible,
-                base_url: "https://api.cerebras.ai/v1".into(),
-                requires_key: true,
-                enabled: false,
-                local: false,
-            },
-            ProviderConfig {
                 id: "ollama".into(),
-                name: "Ollama (local)".into(),
+                name: "Ollama".into(),
                 kind: ProviderKind::Ollama,
                 base_url: "http://localhost:11434".into(),
                 requires_key: false,
-                enabled: false,
+                enabled: true,
                 local: true,
             },
             ProviderConfig {
                 id: "lmstudio".into(),
-                name: "LM Studio (local)".into(),
+                name: "LM Studio".into(),
                 kind: ProviderKind::LmStudio,
                 base_url: "http://localhost:1234/v1".into(),
                 requires_key: false,
-                enabled: false,
+                enabled: true,
                 local: true,
             },
         ]
@@ -161,7 +62,7 @@ impl ProviderConfig {
 }
 
 /// Model role assignments: which model handles which job.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ModelRoles {
     /// Primary agent model (planning + actions).
     pub agent: Option<String>,
@@ -171,15 +72,4 @@ pub struct ModelRoles {
     pub voice: Option<String>,
     /// Fast model for classification/decisions.
     pub fast: Option<String>,
-}
-
-impl Default for ModelRoles {
-    fn default() -> Self {
-        Self {
-            agent: None,
-            vision: None,
-            voice: None,
-            fast: None,
-        }
-    }
 }

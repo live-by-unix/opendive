@@ -219,26 +219,25 @@ impl ProviderClient for OpenAiCompatibleClient {
                                 yield Ok(StreamChunk::Done { finish_reason: None });
                                 continue;
                             }
-                            match serde_json::from_str::<Value>(data) {
-                                Ok(v) => {
-                                    if let Some(delta) = v
-                                        .pointer("/choices/0/delta/content")
-                                        .and_then(|c| c.as_str())
-                                    {
-                                        if !delta.is_empty() {
-                                            yield Ok(StreamChunk::Text(delta.to_string()));
-                                        }
-                                    }
-                                    if let Some(fr) = v
-                                        .pointer("/choices/0/finish_reason")
-                                        .and_then(|f| f.as_str())
-                                    {
-                                        yield Ok(StreamChunk::Done {
-                                            finish_reason: Some(fr.to_string()),
-                                        });
+                            if let Ok(v) = serde_json::from_str::<Value>(data) {
+                                if let Some(delta) = v
+                                    .pointer("/choices/0/delta/content")
+                                    .and_then(|c| c.as_str())
+                                {
+                                    if !delta.is_empty() {
+                                        yield Ok(StreamChunk::Text(delta.to_string()));
                                     }
                                 }
-                                Err(_) => debug!("unparseable SSE chunk"),
+                                if let Some(fr) = v
+                                    .pointer("/choices/0/finish_reason")
+                                    .and_then(|f| f.as_str())
+                                {
+                                    yield Ok(StreamChunk::Done {
+                                        finish_reason: Some(fr.to_string()),
+                                    });
+                                }
+                            } else {
+                                debug!("unparseable SSE chunk");
                             }
                         }
                     }
@@ -407,17 +406,14 @@ impl ProviderClient for AnthropicClient {
                         let line = line.trim();
                         if let Some(data) = line.strip_prefix("data:") {
                             let data = data.trim();
-                            match serde_json::from_str::<Value>(data) {
-                                Ok(v) => {
-                                    let t = v.pointer("/delta/text").and_then(|x| x.as_str());
-                                    if let Some(t) = t {
-                                        if !t.is_empty() { yield Ok(StreamChunk::Text(t.to_string())); }
-                                    }
-                                    if v.get("type").and_then(|x| x.as_str()) == Some("message_stop") {
-                                        yield Ok(StreamChunk::Done { finish_reason: None });
-                                    }
+                            if let Ok(v) = serde_json::from_str::<Value>(data) {
+                                let t = v.pointer("/delta/text").and_then(|x| x.as_str());
+                                if let Some(t) = t {
+                                    if !t.is_empty() { yield Ok(StreamChunk::Text(t.to_string())); }
                                 }
-                                Err(_) => {}
+                                if v.get("type").and_then(|x| x.as_str()) == Some("message_stop") {
+                                    yield Ok(StreamChunk::Done { finish_reason: None });
+                                }
                             }
                         }
                     }
@@ -681,11 +677,34 @@ impl ProviderClient for OllamaClient {
             .iter()
             .filter_map(|m| {
                 let id = m.get("name")?.as_str()?.to_string();
+                // Ollama reports authoritative capabilities per model
+                // (e.g. ["completion","vision","thinking","tools"]).
+                let caps = m
+                    .get("capabilities")
+                    .and_then(|c| c.as_array())
+                    .map(|arr| arr.iter().filter_map(|c| c.as_str()).collect::<Vec<_>>());
+                let capabilities = match caps {
+                    Some(list) if !list.is_empty() => {
+                        let has = |needle: &str| list.iter().any(|c| c.contains(needle));
+                        opendive_common::ModelCapabilities {
+                            vision: has("vision"),
+                            reasoning: has("thinking") || has("reasoning"),
+                            tool_calling: has("tool") || has("function"),
+                            audio_input: has("audio"),
+                            audio_output: has("audio"),
+                            realtime_audio: has("realtime"),
+                            streaming: true,
+                            structured_output: has("completion") || has("insert"),
+                            context_window: None,
+                        }
+                    }
+                    _ => infer_capabilities(&id, self.provider_id()),
+                };
                 Some(ModelInfo {
                     id: id.clone(),
                     display_name: None,
                     provider_id: self.provider_id.clone(),
-                    capabilities: infer_capabilities(&id, self.provider_id()),
+                    capabilities,
                 })
             })
             .collect())
@@ -705,7 +724,30 @@ impl ProviderClient for OllamaClient {
                     Role::User => "user",
                     Role::Assistant => "assistant",
                 };
-                json!({"role": role, "content": m.text()})
+                // Ollama /api/chat accepts `images: [base64,...]` per message.
+                let mut images: Vec<String> = Vec::new();
+                let mut text = String::new();
+                match &m.content {
+                    MessageContent::Text(t) => text = t.clone(),
+                    MessageContent::Parts(parts) => {
+                        for p in parts {
+                            match p {
+                                ContentPart::Text { text: t } => {
+                                    if !text.is_empty() {
+                                        text.push('\n');
+                                    }
+                                    text.push_str(t);
+                                }
+                                ContentPart::Image { data, .. } => images.push(data.clone()),
+                            }
+                        }
+                    }
+                }
+                let mut msg = json!({"role": role, "content": text});
+                if !images.is_empty() {
+                    msg["images"] = json!(images);
+                }
+                msg
             })
             .collect();
         let body = json!({

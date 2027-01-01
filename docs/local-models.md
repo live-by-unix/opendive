@@ -1,7 +1,7 @@
 # Local Models
 
-Run OpenDive fully offline with a local inference server. Any
-OpenAI-compatible server works; the two most common are below.
+Run OpenDive fully offline with a local inference server. OpenDive ships
+with presets for the two most common:
 
 ## Ollama
 
@@ -23,9 +23,10 @@ and vision, `ollama:llama3.1:8b` for fast.
 lms server start               # OpenAI-compatible API on :1234
 ```
 
-In OpenDive: add a custom OpenAI-compatible provider with base URL
-`http://localhost:1234/v1` (no API key needed unless you set one in LM
-Studio). Discover models lists everything the server exposes.
+In OpenDive: the **LM Studio** preset is preconfigured at
+`http://localhost:1234/v1` — enable it in Settings → Providers (no API key
+needed unless you set one in LM Studio). Discover models lists everything
+the server exposes.
 
 ## Choosing models
 

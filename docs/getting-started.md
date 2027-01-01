@@ -4,8 +4,8 @@
 
 OpenDive is a desktop AI agent that can see your screen, understand what is
 happening, and control your computer — clicking, typing, browsing, and
-researching — while you watch and stay in control. It supports cloud and
-local AI providers, voice interaction, a live guidance overlay, and a formal
+researching — while you watch and stay in control. It runs on local
+AI providers (Ollama, LM Studio), with voice interaction, a live guidance overlay, and a formal
 Takeover Mode for sensitive steps like logins and payments.
 
 ## Install
@@ -26,9 +26,11 @@ cargo build --release -p opendive-desktop
 ## First run
 
 1. Launch `opendive`.
-2. Open **Settings → Providers** and add a provider (e.g. OpenAI) with your
-   API key. Keys are stored in your OS keychain.
-3. Set a model for the **agent** role (format `provider:model-id`).
+2. Install Ollama or LM Studio and pull a vision-capable model
+   (see [local-models.md](local-models.md)).
+3. Open **Settings → Providers** — both presets are preconfigured. Press
+   **Discover models** and set a model for the **agent** role
+   (format `provider:model-id`, e.g. `ollama:qwen2.5vl:7b`).
 4. Grant the requested OS permissions: screen recording, accessibility
    control, microphone (for voice), and notifications.
 5. Type an instruction in the chat, or press your configured global shortcut
