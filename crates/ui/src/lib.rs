@@ -1528,8 +1528,7 @@ impl OpenDiveApp {
         if models.is_empty() {
             return hint(
                 "No models discovered yet — make sure Ollama or LM Studio is running, then press Discover models.",
-            )
-            .into();
+            );
         }
         let mut col = column![].spacing(4);
         for m in models.iter().take(30) {
