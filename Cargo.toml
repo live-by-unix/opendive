@@ -44,7 +44,7 @@ keyring = { version = "3", features = ["apple-native", "windows-native", "sync-s
 base64 = "0.22"
 image = { version = "0.24", default-features = false, features = ["png", "jpeg"] }
 screenshots = "0.8"
-enigo = "0.2"
+enigo = "0.6"
 global-hotkey = "0.7"
 tray-icon = "0.21"
 iced = { version = "0.13", features = ["image", "smol", "svg"] }
