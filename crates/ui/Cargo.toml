@@ -1,0 +1,28 @@
+[package]
+name = "opendive-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Native desktop UI for OpenDive (iced)"
+
+[dependencies]
+opendive-common = { path = "../common" }
+opendive-core = { path = "../core" }
+opendive-agent = { path = "../agent" }
+opendive-providers = { path = "../providers" }
+opendive-history = { path = "../history" }
+opendive-memory = { path = "../memory" }
+opendive-takeover = { path = "../takeover" }
+opendive-overlay = { path = "../overlay" }
+opendive-platform = { path = "../platform" }
+opendive-vision = { path = "../vision" }
+iced = { workspace = true }
+base64 = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+futures-util = { workspace = true }
+tokio = { workspace = true }
+async-stream = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+image = { workspace = true }

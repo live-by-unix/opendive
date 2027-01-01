@@ -1,0 +1,28 @@
+name: Bug report
+description: Something isn't working
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting! Include your OS, version, and logs if possible.
+  - type: input
+    id: version
+    attributes: { label: OpenDive version, description: e.g. v0.1.0 or commit }
+    validations: { required: true }
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [macOS, Windows, Linux, Other]
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: Steps to reproduce }
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: Expected behavior }
+  - type: textarea
+    id: logs
+    attributes: { label: Logs / screenshots (redact API keys!) }

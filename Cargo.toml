@@ -1,0 +1,62 @@
+[workspace]
+resolver = "2"
+members = [
+    "apps/desktop",
+    "crates/core",
+    "crates/common",
+    "crates/providers",
+    "crates/agent",
+    "crates/vision",
+    "crates/computer-control",
+    "crates/audio",
+    "crates/overlay",
+    "crates/permissions",
+    "crates/takeover",
+    "crates/history",
+    "crates/memory",
+    "crates/platform",
+    "crates/ui",
+    "integrations/firecrawl",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "BSD-3-Clause"
+repository = "https://github.com/live-by-unix/opendive"
+authors = ["live-by-unix"]
+rust-version = "1.80"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+anyhow = "1"
+thiserror = "2"
+reqwest = { version = "0.12", features = ["json", "stream", "rustls-tls", "multipart"] }
+futures-util = "0.3"
+async-trait = "0.1"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
+base64 = "0.22"
+image = { version = "0.24", default-features = false, features = ["png", "jpeg"] }
+screenshots = "0.8"
+enigo = "0.2"
+global-hotkey = "0.7"
+tray-icon = "0.21"
+iced = { version = "0.13", features = ["image", "smol"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+rand = "0.8"
+regex = "1"
+parking_lot = "0.12"
+bytes = "1"
+async-stream = "0.3"
+dirs = "6"
+mime_guess = "2"
+rodio = "0.20"
+cpal = "0.15"
+whisper-rs = "0.13"
+winresource = "0.1"

@@ -1,0 +1,16 @@
+[package]
+name = "opendive-permissions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Permission engine and action policy enforcement for OpenDive"
+
+[dependencies]
+opendive-common = { path = "../common" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+tracing = { workspace = true }
+parking_lot = { workspace = true }
+thiserror = { workspace = true }

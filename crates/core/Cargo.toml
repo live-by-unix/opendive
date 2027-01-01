@@ -1,0 +1,30 @@
+[package]
+name = "opendive-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Application core: wiring, settings persistence, orchestration for OpenDive"
+
+[dependencies]
+opendive-common = { path = "../common" }
+opendive-providers = { path = "../providers" }
+opendive-agent = { path = "../agent" }
+opendive-vision = { path = "../vision" }
+opendive-computer-control = { path = "../computer-control" }
+opendive-audio = { path = "../audio" }
+opendive-overlay = { path = "../overlay" }
+opendive-permissions = { path = "../permissions" }
+opendive-takeover = { path = "../takeover" }
+opendive-history = { path = "../history" }
+opendive-memory = { path = "../memory" }
+opendive-platform = { path = "../platform" }
+opendive-firecrawl = { path = "../../integrations/firecrawl" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+parking_lot = { workspace = true }
+tokio = { workspace = true }
+async-trait = { workspace = true }
+dirs = "6"

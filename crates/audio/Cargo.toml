@@ -1,0 +1,20 @@
+[package]
+name = "opendive-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Voice interaction: speech-to-text and text-to-speech for OpenDive"
+
+[dependencies]
+opendive-common = { path = "../common" }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+base64 = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tokio = { workspace = true }
+cpal = { workspace = true }
+rodio = { workspace = true }
+bytes = { workspace = true }
+futures-util = { workspace = true }

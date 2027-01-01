@@ -1,0 +1,16 @@
+[package]
+name = "opendive-computer-control"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Mouse, keyboard, and desktop control for OpenDive"
+
+[dependencies]
+opendive-common = { path = "../common" }
+enigo = { workspace = true }
+opendive-vision = { path = "../vision" }
+serde = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+parking_lot = { workspace = true }
+tokio = { workspace = true }

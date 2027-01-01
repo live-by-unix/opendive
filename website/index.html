@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OpenDive — Desktop AI Agent</title>
+<meta name="description" content="OpenDive is an open-source desktop AI agent that sees your screen, understands it, and controls your computer — with vision, voice, takeover mode, and real permissions.">
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤿</text></svg>">
+</head>
+<body>
+<header class="nav">
+  <div class="container nav-inner">
+    <a class="brand" href="index.html">Open<span>Dive</span></a>
+    <nav>
+      <a href="index.html#features">Features</a>
+      <a href="pages/demo.html">Demo</a>
+      <a href="pages/docs.html">Docs</a>
+      <a href="pages/security.html">Security</a>
+      <a href="https://github.com/live-by-unix/opendive" class="gh">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="container">
+    <h1>Your desktop,<br><span class="grad">agent-ready.</span></h1>
+    <p class="lede">OpenDive is an open-source AI agent for macOS, Windows, and Linux.
+    It sees your screen, understands what you're doing, and takes real actions —
+    clicks, typing, browsing, research — while you watch, approve, or take over.</p>
+    <div class="cta-row">
+      <a class="btn primary" href="https://github.com/live-by-unix/opendive/releases">Download</a>
+      <a class="btn ghost" href="pages/demo.html">Try the demo</a>
+      <a class="btn ghost" href="https://github.com/live-by-unix/opendive">View source</a>
+    </div>
+    <p class="fine">BSD-3-Clause · Rust · Bring your own AI provider keys</p>
+  </div>
+</section>
+
+<section id="features" class="section">
+  <div class="container">
+    <h2>Everything an agent needs. Nothing it shouldn't have.</h2>
+    <div class="grid">
+      <div class="card"><h3>👁 Live vision</h3><p>Continuous screen capture with change detection, multi-monitor support, and a live preview of exactly what the model sees.</p></div>
+      <div class="card"><h3>🖱 Real computer control</h3><p>Mouse, keyboard, scrolling, dragging, app focus — executed through native OS APIs, verified by re-observing the screen.</p></div>
+      <div class="card"><h3>🧠 Any provider</h3><p>OpenAI, Anthropic, Gemini, Groq, OpenRouter, Mistral, DeepSeek, xAI, Cerebras — plus Ollama and LM Studio locally. Dynamic model registry with real capability profiles.</p></div>
+      <div class="card"><h3>🎙 Voice</h3><p>Push-to-talk or continuous speech via any OpenAI-compatible STT/TTS endpoint. Interrupt the agent by just talking.</p></div>
+      <div class="card"><h3>✋ Takeover Mode</h3><p>Logins, MFA, CAPTCHAs, payments — the agent pauses completely and hands you control, then resumes from where it left off.</p></div>
+      <div class="card"><h3>🛡 Permissions engine</h3><p>Every action is validated against a policy you control. Dangerous commands, messages, purchases, and deletions require approval.</p></div>
+      <div class="card"><h3>🔥 Firecrawl</h3><p>Web search, scraping, and markdown extraction as first-class agent tools — separate from desktop vision.</p></div>
+      <div class="card"><h3>📊 History & memory</h3><p>SQLite-backed task history, checkpoints, resumable sessions, audit logs, and user-approved persistent memory.</p></div>
+      <div class="card"><h3>📌 Menu bar & shortcuts</h3><p>Native macOS menu bar app (system tray on Windows/Linux) with global hotkeys and a floating quick-input.</p></div>
+      <div class="card"><h3>🖍 Guidance overlay</h3><p>A transparent always-on-top overlay can highlight buttons, draw arrows, and annotate exactly where to click.</p></div>
+      <div class="card"><h3>🔒 Privacy first</h3><p>Keys in the OS keychain, secrets redacted before persistence, one-toggle privacy pause, zero capture during takeover.</p></div>
+      <div class="card"><h3>⚡ Loop-safe</h3><p>Step limits, perceptual-hash loop detection, action timeouts, and immediate cancellation.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section alt">
+  <div class="container split">
+    <div>
+      <h2>See it work</h2>
+      <p>OpenDive isn't a chatbot with a screenshot gimmick. It's a real
+      perceive→plan→act loop: it captures your screen, asks the model for the
+      next typed action, validates it against your permissions, executes it
+      natively, and observes the result.</p>
+      <ul class="ticks">
+        <li>Typed <code>AgentAction</code> protocol — models can't run raw OS commands</li>
+        <li>Models propose; OpenDive validates and executes</li>
+        <li>Task checkpoints survive crashes and takeovers</li>
+      </ul>
+      <a class="btn primary" href="pages/demo.html">Open interactive demo →</a>
+    </div>
+    <div class="mockup" aria-hidden="true">
+      <div class="mock-title">OpenDive</div>
+      <div class="mock-body">
+        <div class="mock-line user">Open Safari and search for Berlin weather</div>
+        <div class="mock-line agent">Clicking the address bar…</div>
+        <div class="mock-act">🖱 click (512, 88) · type "berlin weather" · press ⏎</div>
+        <div class="mock-line agent">Done — top result is wetter than expected. 🌧</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <h2>Platforms</h2>
+    <div class="platforms">
+      <div class="plat"><strong>macOS</strong><span>x86_64 · ARM64 · menu bar app</span></div>
+      <div class="plat"><strong>Windows</strong><span>x86_64 · ARM64 · system tray</span></div>
+      <div class="plat"><strong>Linux</strong><span>x86_64 · ARM64 · AppImage / deb / rpm</span></div>
+    </div>
+    <p class="center muted">Written in Rust with <a href="https://iced.rs">iced</a>. BSD-3-Clause licensed.
+    <a href="https://github.com/live-by-unix/opendive/blob/main/LICENSE">License</a> ·
+    <a href="pages/docs.html">Documentation</a> ·
+    <a href="https://github.com/live-by-unix/opendive">Contribute</a></p>
+  </div>
+</section>
+
+<footer class="footer">
+  <div class="container">
+    <span>OpenDive — open-source desktop AI agent</span>
+    <span><a href="https://github.com/live-by-unix/opendive">GitHub</a> · BSD-3-Clause</span>
+  </div>
+</footer>
+<script src="js/main.js" defer></script>
+</body>
+</html>

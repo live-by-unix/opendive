@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>OpenDive — Security & Privacy</title><link rel="stylesheet" href="../css/style.css"></head>
+<body>
+<header class="nav"><div class="container nav-inner">
+<a class="brand" href="../index.html">Open<span>Dive</span></a>
+<nav><a href="../index.html#features">Features</a><a href="demo.html">Demo</a><a href="docs.html">Docs</a><a href="security.html">Security</a><a href="https://github.com/live-by-unix/opendive" class="gh">GitHub</a></nav>
+</div></header>
+<main class="container section">
+<h1>Security &amp; Privacy</h1>
+<p class="muted">OpenDive is designed so the agent can act — safely. Here's the model.</p>
+<div class="grid" style="margin-top:30px">
+<div class="card"><h3>🔐 Keys in the OS keychain</h3><p>API keys never touch settings files, the database, logs, or crash reports. Stored via the platform credential store.</p></div>
+<div class="card"><h3>🧩 Typed actions only</h3><p>Models output JSON parsed into a fixed <code>AgentAction</code> enum. There is no path from model text to a shell or OS call.</p></div>
+<div class="card"><h3>✅ Permission engine</h3><p>Every action is evaluated against your policy — approvals for messages, purchases, deletions, installs, and dangerous commands.</p></div>
+<div class="card"><h3>✋ Takeover guarantees</h3><p>During user control: zero screen capture, zero input injection, zero model observation. Passwords never reach the model.</p></div>
+<div class="card"><h3>🧹 Secret redaction</h3><p>History and memory writes pass through redaction; credential-looking content is stripped before persistence.</p></div>
+<div class="card"><h3>⏹ Instant stop</h3><p>One click (or hotkey) cancels the current action and the task loop. Privacy pause disables all observation.</p></div>
+<div class="card"><h3>📍 Local-first option</h3><p>Pair with Ollama or LM Studio and nothing leaves your machine except what you explicitly send to chosen providers.</p></div>
+<div class="card"><h3>📜 Audit trail</h3><p>Every permission decision — action, reason, your resolution — is logged to SQLite for review.</p></div>
+</div>
+<h2 style="margin-top:50px">Report a vulnerability</h2>
+<p class="muted">See <a href="https://github.com/live-by-unix/opendive/blob/main/SECURITY.md">SECURITY.md</a> — please report privately via GitHub's security advisories, not public issues.</p>
+</main>
+<footer class="footer"><div class="container"><span>OpenDive</span><span><a href="https://github.com/live-by-unix/opendive">GitHub</a> · BSD-3-Clause</span></div></footer>
+<script src="../js/main.js" defer></script>
+</body></html>

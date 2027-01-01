@@ -1,0 +1,18 @@
+[package]
+name = "opendive-overlay"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Live guidance overlay for OpenDive"
+
+[dependencies]
+opendive-common = { path = "../common" }
+winit = "0.30"
+softbuffer = "0.4"
+raw-window-handle = "0.6"
+objc = "0.2"
+cocoa = "0.26"
+image = { workspace = true }
+parking_lot = { workspace = true }
+tracing = { workspace = true }
+thiserror = { workspace = true }

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OpenDive Demo — simulated agent walkthrough</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="../css/demo.css">
+</head>
+<body>
+<header class="nav">
+  <div class="container nav-inner">
+    <a class="brand" href="../index.html">Open<span>Dive</span></a>
+    <nav>
+      <a href="../index.html#features">Features</a>
+      <a href="demo.html">Demo</a>
+      <a href="docs.html">Docs</a>
+      <a href="security.html">Security</a>
+      <a href="https://github.com/live-by-unix/opendive" class="gh">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="container demo-wrap">
+  <div class="demo-banner">⚠️ <strong>Interactive demo.</strong> This is a scripted simulation of the OpenDive interface — it does not control your computer and needs no API key.</div>
+
+  <div class="demo-grid">
+    <!-- Left: fake desktop -->
+    <div class="desktop" id="desktop">
+      <div class="desk-menubar"><span>◧</span><span>Demo Desktop</span><span id="desk-clock"></span></div>
+      <div class="desk-icons">
+        <div class="dicon" data-app="finder">Finder</div>
+        <div class="dicon" data-app="safari">Safari</div>
+        <div class="dicon" data-app="mail">Mail</div>
+        <div class="dicon" data-app="notes">Notes</div>
+        <div class="dicon" data-app="term">Terminal</div>
+      </div>
+      <div class="desk-window" id="win-safari">
+        <div class="win-bar"><span class="dots">●●●</span> Safari — search</div>
+        <div class="win-body">
+          <div class="fake-urlbar" id="urlbar">https://duckduckgo.com</div>
+          <div class="fake-results" id="results"></div>
+        </div>
+      </div>
+      <div class="desk-window small" id="win-mail">
+        <div class="win-bar"><span class="dots">●●●</span> Mail — New Message</div>
+        <div class="win-body">
+          <div class="fake-field">To: team@example.com</div>
+          <div class="fake-field">Subject: Q3 report ready</div>
+          <div class="fake-field tall">The quarterly report is attached…</div>
+          <button class="fake-send" id="send-btn">Send</button>
+        </div>
+      </div>
+      <div class="desk-window small hidden" id="win-term">
+        <div class="win-bar"><span class="dots">●●●</span> Terminal</div>
+        <div class="win-body mono" id="term-body">$ _</div>
+      </div>
+      <!-- overlay layer -->
+      <div class="overlay-layer" id="overlay"></div>
+      <!-- cursor -->
+      <div class="cursor" id="cursor">👆</div>
+    </div>
+
+    <!-- Right: agent panel -->
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">OpenDive</div>
+          <div class="panel-status" id="agent-status">● idle</div>
+        </div>
+        <button class="stop-btn" id="stop-btn" disabled>■ Stop</button>
+      </div>
+
+      <div class="chat" id="chat">
+        <div class="msg sys">Demo mode — scripted scenario. Pick a scenario below.</div>
+      </div>
+
+      <div class="approval hidden" id="approval">
+        <div class="ap-title">⚠ Approval required</div>
+        <div class="ap-body" id="ap-body"></div>
+        <div class="ap-actions">
+          <button class="btn-mini ok" id="ap-approve">Approve</button>
+          <button class="btn-mini no" id="ap-reject">Reject</button>
+        </div>
+      </div>
+
+      <div class="takeover hidden" id="takeover">
+        <div class="tk-title">✋ Takeover Mode</div>
+        <div class="tk-body" id="tk-body"></div>
+        <div class="tk-actions">
+          <button class="btn-mini" id="tk-done">I'm done</button>
+          <button class="btn-mini" id="tk-resume">Resume agent</button>
+        </div>
+      </div>
+
+      <div class="scenarios">
+        <div class="sc-label">Scenarios</div>
+        <button class="sc-btn" data-sc="browse">🌐 Browse &amp; summarize</button>
+        <button class="sc-btn" data-sc="email">✉️ Draft &amp; send email <em>(approval)</em></button>
+        <button class="sc-btn" data-sc="login">🔐 Login flow <em>(takeover)</em></button>
+      </div>
+
+      <div class="input-row">
+        <input id="quick-input" placeholder="Or type an instruction…" disabled>
+        <button id="mic-btn" title="Voice">🎙</button>
+        <button id="send-btn2" disabled>➤</button>
+      </div>
+      <div class="hint">Scenarios auto-play. Use Stop to interrupt.</div>
+    </div>
+  </div>
+
+  <section class="demo-notes">
+    <h2>What this demo mirrors</h2>
+    <div class="grid">
+      <div class="card"><h3>Conversation</h3><p>The chat view streams agent narration and action receipts exactly like the real app.</p></div>
+      <div class="card"><h3>Approval flow</h3><p>Sensitive actions pause on an approval card — approve or reject, and the agent adapts.</p></div>
+      <div class="card"><h3>Takeover Mode</h3><p>Credentials hand control to you: the agent waits, you act, then it resumes.</p></div>
+      <div class="card"><h3>Live overlay</h3><p>The cursor and highlight boxes simulate the real always-on-top guidance overlay.</p></div>
+    </div>
+  </section>
+</main>
+<script src="../js/demo.js" defer></script>
+<script src="../js/main.js" defer></script>
+</body>
+</html>

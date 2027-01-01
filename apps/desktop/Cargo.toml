@@ -1,0 +1,22 @@
+[package]
+name = "opendive-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "OpenDive desktop application"
+
+[[bin]]
+name = "opendive"
+path = "src/main.rs"
+
+[dependencies]
+opendive-common = { path = "../../crates/common" }
+opendive-core = { path = "../../crates/core" }
+opendive-ui = { path = "../../crates/ui" }
+opendive-platform = { path = "../../crates/platform" }
+opendive-agent = { path = "../../crates/agent" }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+anyhow = { workspace = true }
+iced = { workspace = true }
