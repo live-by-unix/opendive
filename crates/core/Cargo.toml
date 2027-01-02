@@ -27,4 +27,4 @@ tracing = { workspace = true }
 parking_lot = { workspace = true }
 tokio = { workspace = true }
 async-trait = { workspace = true }
-dirs = "6"
+dirs = "7"
